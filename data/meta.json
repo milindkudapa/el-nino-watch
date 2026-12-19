@@ -1,42 +1,42 @@
 {
- "updated": "2026-12-19T19:20:05Z",
- "checked": "2026-12-19T19:20:13Z",
+ "updated": "2026-12-19T19:22:57Z",
+ "checked": "2026-12-19T19:23:05Z",
  "sources": [
   {
    "name": "CPC weekly OISST Niño indices",
    "url": "https://www.cpc.ncep.noaa.gov/data/indices/wksst9120.for",
-   "fetched": "2026-12-19T19:20:03Z",
+   "fetched": "2026-12-19T19:22:56Z",
    "ok": true
   },
   {
    "name": "CPC ONI",
    "url": "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt",
-   "fetched": "2026-12-19T19:20:04Z",
+   "fetched": "2026-12-19T19:22:57Z",
    "ok": true
   },
   {
    "name": "CPC SOI (standardized)",
    "url": "https://www.cpc.ncep.noaa.gov/data/indices/soi",
-   "fetched": "2026-12-19T19:20:05Z",
+   "fetched": "2026-12-19T19:22:57Z",
    "ok": true
   },
   {
    "name": "ERDDAP OISST v2.1 NRT time axis",
    "url": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2025-12-19T12:00:00Z):1:(last)%5D",
-   "fetched": "2026-12-19T19:20:05Z",
+   "fetched": "2026-12-19T19:22:57Z",
    "ok": false,
    "error": "403 Client Error:  for url: https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2025-12-19T12:00:00Z):1:(last)%5D"
   },
   {
    "name": "Curated El Niño impacts (static)",
    "url": "data/impacts.json",
-   "fetched": "2026-12-19T19:20:12Z",
+   "fetched": "2026-12-19T19:23:05Z",
    "ok": true
   },
   {
    "name": "NASA GIBS MUR25 SST anomaly (date domain)",
    "url": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/GHRSST_L4_MUR25_Sea_Surface_Temperature_Anomalies/default/GoogleMapsCompatible_Level6/all/2026-10-20--2026-12-19.xml",
-   "fetched": "2026-12-19T19:20:12Z",
+   "fetched": "2026-12-19T19:23:05Z",
    "ok": true
   }
  ],
