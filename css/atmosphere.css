@@ -1,0 +1,27 @@
+/* atmosphere panel: SOI bars + coupling scatter. Scoped under #p-atmosphere. */
+#p-atmosphere .atm { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--s6); }
+#p-atmosphere .blk { min-width: 0; }
+#p-atmosphere .sub { display: flex; gap: 12px; align-items: baseline; padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid var(--rule-2); min-width: 0; }
+#p-atmosphere .sub .lbl:first-child { color: var(--ink); font-weight: 600; }
+#p-atmosphere .sub .q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: .02em; }
+#p-atmosphere .ph .r .lbl { color: var(--ink-2); white-space: nowrap; }
+#p-atmosphere svg { display: block; overflow: visible; font-variant-numeric: tabular-nums; }
+#p-atmosphere svg:focus { outline: none; }
+#p-atmosphere svg:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#p-atmosphere .grid { stroke: var(--rule-2); }
+#p-atmosphere .zero { stroke: var(--ink); }
+#p-atmosphere .thl { paint-order: stroke; stroke: var(--page); stroke-width: 3px; stroke-linejoin: round; }
+#p-atmosphere .thl { font: 500 8.5px var(--f-mono); fill: var(--ink-3); letter-spacing: .06em; }
+#p-atmosphere .bars rect { fill: var(--ink-3); cursor: pointer; }
+#p-atmosphere .bars rect:hover { fill: var(--ink); }
+#p-atmosphere .bars rect.on { fill: var(--cursor); stroke: var(--cursor); stroke-width: 2; }
+#p-atmosphere .cx { stroke: var(--cursor); stroke-dasharray: 2 2; }
+#p-atmosphere .pts rect { fill: var(--ink-3); fill-opacity: .45; }
+#p-atmosphere #cpl-svg { cursor: crosshair; }
+#p-atmosphere .an.on { fill: none; stroke: var(--ink); stroke-width: 1.25; stroke-dasharray: 4 2; }
+#p-atmosphere .now { fill: none; stroke: var(--cursor); stroke-width: 2; stroke-linejoin: round; }
+#p-atmosphere .cdot { fill: var(--cursor); stroke: var(--page); stroke-width: 1; }
+@media (max-width: 900px) {
+  #p-atmosphere .atm { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+  #p-atmosphere .ph .r { display: none; }
+}

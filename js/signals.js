@@ -1,85 +1,89 @@
-import { d3, REDUCE, $, parseDay, fmtDay, fmtTime, sgn, esc, empty, getJSON } from './core.js';
+// Signals: the severity-grouped instrument log (console) and the full log with headline + archive select (signals view).
+import { $, esc, sgn, minus, fmtD, empty, data, signalOrder, signalsFor, redrawOn, BOXES, SEVERITIES } from './core.js';
+import { set } from './state.js';
 
-const SEV = { major: 0, notable: 1, watch: 2, info: 3 };
+const LEVEL = { info: 1, watch: 2, notable: 3, major: 4 };
 
-const metricName = (m) => String(m ?? '')
-  .replace(/nino12/g, 'Niño 1+2').replace(/nino34/g, 'Niño 3.4').replace(/nino3/g, 'Niño 3').replace(/nino4/g, 'Niño 4')
-  .replace(/_d(\d+)$/, ' $1-day change').replace(/_minus_/g, ' minus ').replace(/_vs_analog/, ' vs past event').replace(/_rank$/, ' rank').replace(/_threshold$/, ' threshold').replace(/_/g, ' ');
-
-// Formatting only: sign and unit by metric pattern. Never a new number.
-function metricValue(metric, v) {
-  const m = String(metric ?? '');
-  if (typeof v !== 'number') return esc(v);
-  if (/_rank$/.test(m)) return `No. ${esc(v)}`;
-  if (/_d\d+$|minus|_threshold$|_vs_analog$/.test(m)) return `${sgn(v)} °C`;
-  if (/^oni$/i.test(m)) return sgn(v, 2);
-  if (/^soi$/i.test(m)) return sgn(v);
-  return esc(v);
-}
-const metric = (s) => (s.value != null ? `<p class="metric"><span>${esc(metricName(s.metric))}</span> <b>${metricValue(s.metric, s.value)}</b></p>` : '');
-
-function renderBrief(b) {
-  const el = $('#brief');
-  if (!b || !Array.isArray(b.signals)) return empty(el, 'This brief could not be loaded.');
-  const dd = parseDay(b.data_date || '');
-  const list = b.signals.map((s, i) => ({ s, i })).sort((a, z) => (SEV[a.s.severity] ?? 9) - (SEV[z.s.severity] ?? 9) || a.i - z.i).map((x) => x.s)
-    .filter((s) => s.id !== 'phase'); // the headline above already says it
-  const major = list.filter((s) => s.severity === 'major');
-  const notable = list.filter((s) => s.severity === 'notable');
-  const rest = list.filter((s) => s.severity !== 'major' && s.severity !== 'notable');
-  const sevTag = (s) => `<p class="sev"><span>${esc(s.severity)}</span>${s.region ? ` · ${esc(s.region)}` : ''}</p>`;
-  el.innerHTML = `
-    <div class="brief-top">
-      <p class="headline">${esc(b.headline)}</p>
-      <p class="summary">${esc(b.summary)}</p>
-      <p class="small">Brief for ${b.date ? fmtDay(parseDay(b.date)) : '–'}${dd ? ` · index data through the week of ${fmtDay(dd)}` : ''}</p>
-    </div>
-    ${major.length ? `<ol class="sig-lead">${major.map((s) => `<li class="sig sev-${esc(s.severity)}">${sevTag(s)}<h3>${esc(s.title)}</h3><p>${esc(s.detail)}</p>${metric(s)}</li>`).join('')}</ol>` : ''}
-    ${notable.length ? `<h4 class="sig-sub">Notable</h4><ol class="cards">${notable.map((s) => `<li class="sig card-sig sev-${esc(s.severity)}">${sevTag(s)}<h3>${esc(s.title)}</h3><p>${esc(s.detail)}</p>${metric(s)}</li>`).join('')}</ol>` : ''}
-    ${rest.length ? `<h4 class="sig-sub">Watch &amp; context</h4><ul class="sig-compact">${rest.map((s) => `<li class="sig sev-${esc(s.severity)}"><span class="tag">${esc(s.severity)}</span><div><b>${esc(s.title)}</b><p>${esc(s.detail)}</p>${metric(s)}</div></li>`).join('')}</ul>` : ''}`;
-  if (!REDUCE) d3.selectAll('#brief .sig').style('opacity', 0).style('transform', 'translateY(10px)')
-    .transition().duration(500).delay((d, i) => 60 * i).style('opacity', 1).style('transform', 'translateY(0px)');
+// Value + unit for the right-hand column. Unknown metrics show the raw value and the metric name; never an invented unit.
+export function sigValue(g) {
+  const v = g?.value, m = String(g?.metric || '');
+  if (v == null || Number.isNaN(+v)) return ['–', ''];
+  if (/^(ONI|SOI)$/i.test(m)) return [sgn(v, m.toUpperCase() === 'ONI' ? 2 : 1), m.toUpperCase()];
+  if (/_rank$/.test(m)) return [`#${v}`, 'rank'];
+  if (/centroid_shift_deg/.test(m)) return [(+v).toFixed(1), '° lon'];
+  if (/_d\d+$|_threshold$|_minus_|_vs_/.test(m)) return [sgn(v), '°C'];
+  return [String(v), m];
 }
 
-export function signalsSection(sig, sigIndex) {
-  const sel = $('#sig-date');
-  const dates = (Array.isArray(sigIndex) && sigIndex.length ? sigIndex : sig?.date ? [sig.date] : []).slice().sort().reverse();
-  if (!dates.length && !sig) { sel.closest('label').hidden = true; return empty($('#brief'), 'No daily brief is available yet.'); }
-  sel.innerHTML = dates.map((d) => `<option value="${esc(d)}">${fmtDay(parseDay(d))}</option>`).join('');
+// Signal → box key, by region name ("Niño 1+2") or metric prefix ("nino12_rank"). null when it is not about one box.
+const boxFor = (g) => (BOXES.find((b) => b.name === g.region) || BOXES.find((b) => String(g.metric || '').startsWith(b.key + '_')))?.k || null;
+
+export async function mount(el) {
+  el.innerHTML = `<div class="ph"><h2>Signals</h2><span class="meta"></span>
+    <div class="r"><select class="sq" aria-label="Signals issue date"></select></div></div>
+    <div class="sg-head" hidden><h3></h3><p></p></div>
+    <div class="pb"></div>`;
+  const meta = $('.meta', el), sel = $('select', el), head = $('.sg-head', el), body = $('.pb', el);
+  const [latest, index] = await Promise.all([data.sig, data.sigIndex]);
+  const dates = (Array.isArray(index) && index.length ? [...index] : latest?.date ? [latest.date] : []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse();
+  sel.innerHTML = dates.map((d) => `<option value="${esc(d)}">${esc(fmtD(d))}</option>`).join('');
   sel.disabled = dates.length < 2;
-  const cache = new Map(sig?.date ? [[sig.date, sig]] : []);
-  let first = true;
-  sel.addEventListener('change', async () => {
-    first = false;
-    const d = sel.value;
-    try {
-      if (!cache.has(d)) cache.set(d, await getJSON(`data/signals/${d}.json`));
-      renderBrief(cache.get(d));
-    } catch (e) { console.warn(e); empty($('#brief'), `The brief for ${fmtDay(parseDay(d))} could not be loaded.`); }
+  sel.addEventListener('change', () => set({ issue: sel.value }));
+  let cur = null; // the issue currently drawn, for click lookups
+
+  body.addEventListener('click', (e) => {
+    const b = e.target.closest('button.ent');
+    if (!b || !cur) return;
+    const g = cur.signals.find((x) => x.id === b.dataset.id);
+    if (!g) return;
+    const k = boxFor(g);
+    // one call: select('box') would clear sig
+    set({ sig: g.id, ...(k ? { box: k } : {}), region: null, sel: null });
   });
-  const go = () => { if (sig) renderBrief(sig); else sel.dispatchEvent(new Event('change')); };
-  // first render waits until the section is close, so the card stagger is actually seen
-  if (REDUCE || !('IntersectionObserver' in window)) go();
-  else {
-    $('#brief').innerHTML = '<div class="skel" style="height:420px"></div>';
-    const io = new IntersectionObserver((es) => { if (first && es.some((e) => e.isIntersecting)) { first = false; io.disconnect(); go(); } }, { rootMargin: '0px 0px -10% 0px' });
-    io.observe($('#signals'));
-  }
-}
 
-export function sourcesFooter(meta) {
-  const el = $('#sources');
-  const src = meta?.sources || [];
-  if (!src.length) return empty(el, 'Source status is unavailable.');
-  const lay = meta.map?.sst_anomaly_layer;
-  el.innerHTML = `<ul class="src">${src.map((s) => {
-    const href = /^https?:\/\//.test(s.url) ? s.url : '';
-    const f = s.fetched ? new Date(s.fetched) : null;
-    return `<li><span class="st ${s.ok ? 'ok' : 'bad'}">${s.ok ? 'ok' : 'failed'}</span>
-      ${href ? `<a href="${esc(href)}" rel="noopener">${esc(s.name)}</a>` : `<span>${esc(s.name)}</span>`}
-      <small>${f ? `fetched ${fmtDay(f)} ${fmtTime(f)} UTC` : ''}</small></li>`;
-  }).join('')}</ul>
-  ${lay ? `<p class="small">Map imagery: ${esc(lay.dataset || lay.layer)}, latest ${esc(lay.latest_date || 'n/a')}. Basemap: NASA GIBS VIIRS Black Marble and coastlines. World map: Natural Earth via world-atlas.</p>` : ''}`;
-  $('#foot-updated').textContent = `Data last updated ${meta.updated ? `${fmtDay(new Date(meta.updated))} ${fmtTime(new Date(meta.updated))} UTC` : '–'}`;
+  let tok = 0;
+  redrawOn(el, async (s) => {
+    const t = ++tok, issue = s.issue || dates[0];
+    if (issue) sel.value = issue;
+    const sg = issue ? await signalsFor(issue) : latest;
+    if (t !== tok) return;
+    cur = Array.isArray(sg?.signals) ? sg : null;
+    const full = s.view === 'signals';
+    if (!cur) {
+      meta.textContent = issue ? `no issue for ${fmtD(issue)}` : 'no issues';
+      head.hidden = true;
+      return empty(body, issue ? `No signals were published for ${fmtD(issue)}.` : 'Signals are unavailable.');
+    }
+    const list = signalOrder(cur);
+    meta.innerHTML = `<span class="cnt">${list.length} ${list.length === 1 ? 'entry' : 'entries'} · </span>data to ${esc(fmtD(cur.data_date))}`;
+    head.hidden = !full || !(cur.headline || cur.summary);
+    $('h3', head).textContent = minus(cur.headline || '');
+    $('p', head).textContent = minus(cur.summary || '');
+    if (!list.length) return empty(body, `No signals in the ${fmtD(cur.date)} issue.`);
+    // Walk the ordered list so numbering matches the map markers; a run of one severity = one group.
+    let html = '', grp = null;
+    list.forEach((g, i) => {
+      const sv = SEVERITIES.includes(g.severity) ? g.severity : 'other';
+      if (sv !== grp) {
+        grp = sv;
+        let n = 0; for (let j = i; j < list.length && (SEVERITIES.includes(list[j].severity) ? list[j].severity : 'other') === sv; j++) n++;
+        html += `<li class="gh"><span class="lbl">${esc(sv)}</span><span class="lbl">${n}</span></li>`;
+      }
+      const lv = LEVEL[g.severity] || 0, on = g.id === s.sig, [v, u] = sigValue(g), pid = `sig:${g.id}`;
+      html += `<li class="row${on ? ' on' : ''}">
+        <button type="button" class="ent" data-id="${esc(g.id)}" aria-pressed="${on}">
+          <span class="sev" aria-hidden="true">${[1, 2, 3, 4].map((k) => `<i${k <= lv ? ' class="f"' : ''}></i>`).join('')}</span>
+          <span class="no" aria-hidden="true">${g.n}</span>
+          <span class="tt"><span class="sr-only">${esc(sv)} severity, signal ${g.n}: </span>${esc(minus(g.title))}</span>
+          <span class="mv num">${esc(v)}${u ? `<small>${esc(u)}</small>` : ''}</span>
+          <span class="dt">${esc(minus(g.detail))}</span>
+        </button>
+        <button type="button" class="pin" data-pin="${esc(pid)}" aria-pressed="${s.pin.includes(pid)}" aria-label="Pin signal ${g.n}">+</button>
+      </li>`;
+    });
+    // keep keyboard focus across the re-render (click → sig change → redraw)
+    const a = document.activeElement, keep = body.contains(a) ? (a.dataset.id ? `[data-id="${a.dataset.id}"]` : a.dataset.pin ? `[data-pin="${a.dataset.pin}"]` : null) : null;
+    body.innerHTML = `<ol class="log">${html}</ol>`;
+    if (keep) $(keep, body)?.focus();
+  }, ['issue', 'sig', 'pin']);
 }
-

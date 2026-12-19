@@ -40,6 +40,6 @@ jobs:
           CLOUDFRONT_DISTRIBUTION_ID: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
         run: |
           aws s3 sync . "s3://${S3_BUCKET_NAME}/el-nino/" --delete --cache-control "no-cache" \
-            --exclude "*" --include "index.html" --include "app.js" --include "styles.css" \
+            --exclude "*" --include "index.html" --include "app.js" --include "css/*" \
             --include "js/*" --include "data/*"
           aws cloudfront create-invalidation --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" --paths "/el-nino/*"

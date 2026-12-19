@@ -1,0 +1,67 @@
+/* impacts panel styles. Scope every rule under #p-impacts. */
+#p-impacts .pb { container-type: inline-size; }
+#p-impacts .im-grid { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: var(--s4); align-items: start; }
+#p-impacts .im-map { margin: 0; min-width: 0; }
+#p-impacts .im-svg { min-height: 120px; }
+#p-impacts .im-svg svg { display: block; width: 100%; height: auto; }
+#p-impacts .im-cred { margin-top: 6px; font: 400 9px/1.45 var(--f-mono); color: var(--ink-3); letter-spacing: .02em; }
+
+/* basemap: blank sheet, ink neat-line */
+#p-impacts .sea { fill: var(--page); stroke: var(--ink); stroke-width: 1; }
+#p-impacts .grat { fill: none; stroke: var(--ink); stroke-opacity: .14; stroke-dasharray: 1 3; }
+#p-impacts .land { fill: var(--land); stroke: var(--coast); stroke-width: .6; }
+#p-impacts .eq { fill: none; stroke: var(--ink-3); stroke-width: .75; stroke-dasharray: 4 3; }
+#p-impacts .nbox { fill: none; stroke: var(--ink); stroke-width: 1; }
+#p-impacts .nlab { font: 600 8.5px var(--f-mono); letter-spacing: .06em; fill: var(--ink); paint-order: stroke; stroke: var(--page); stroke-width: 3px; }
+
+/* region symbols, ink only: dry hatch, wet solid, warm ring + dot, cool ring */
+#p-impacts .rg > :first-child { stroke: var(--ink); stroke-width: 1.25; fill: transparent; pointer-events: all; }
+#p-impacts .regs .rg { cursor: pointer; }
+#p-impacts .rg-dry > :first-child { fill: url(#im-hatch); }
+#p-impacts .rg-wet > :first-child { fill: var(--ink); fill-opacity: .62; }
+#p-impacts .rg .dot { fill: var(--ink); stroke: none; }
+#p-impacts pattern .h { stroke: var(--ink); stroke-width: 1.1; }
+#p-impacts pattern .h.on { stroke: var(--cursor); stroke-width: 1.4; }
+#p-impacts .regs .rg:hover > :first-child { stroke-width: 2; }
+#p-impacts .rg.off { cursor: default; pointer-events: none; }
+#p-impacts .rg.off > :first-child { stroke: var(--rule); stroke-width: 1; fill: none; }
+#p-impacts .rg.off .dot { fill: var(--rule); }
+#p-impacts .rg.on > :first-child { stroke: var(--cursor); stroke-width: 2; }
+#p-impacts .rg-dry.on > :first-child { fill: url(#im-hatch-on); }
+#p-impacts .rg-wet.on > :first-child { fill: var(--cursor); }
+#p-impacts .rg.on .dot { fill: var(--cursor); }
+
+#p-impacts .labs .tag { cursor: pointer; }
+#p-impacts .labs .tag text { font-size: 8.5px; }
+#p-impacts .lead { stroke: var(--ink-3); stroke-width: .75; }
+#p-impacts .lead.on { stroke: var(--cursor); stroke-width: 1.5; }
+
+/* key + list */
+#p-impacts .im-key { list-style: none; display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 4px 14px; margin-bottom: var(--s3); padding-bottom: var(--s2); border-bottom: 1px solid var(--rule-2); }
+#p-impacts .im-key li { display: flex; align-items: center; gap: 6px; font: 500 10px/1 var(--f-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
+#p-impacts .im-key svg { flex: none; overflow: visible; }
+#p-impacts .im-key .num { color: var(--ink-3); }
+#p-impacts .im-grp + .im-grp { margin-top: var(--s3); }
+#p-impacts .im-grp h3 { margin-bottom: 4px; }
+#p-impacts .im-grp ul { list-style: none; }
+#p-impacts .im-grp li { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--rule-2); border-left: 2px solid transparent; }
+#p-impacts .im-grp li.on { border-left-color: var(--cursor); }
+#p-impacts .im-row { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 6px 4px 6px 6px; text-align: left; font: 500 12.5px/1.3 var(--f-sans); color: var(--ink); }
+#p-impacts .im-row[aria-pressed="true"] { font-weight: 600; }
+#p-impacts .im-row .n { flex: none; width: 18px; font-size: 10px; color: var(--ink-3); }
+#p-impacts .im-row .nm { flex: 1; min-width: 0; }
+#p-impacts .im-row .ss { flex: none; font-size: 10px; color: var(--ink-3); }
+#p-impacts .im-grp .pin { width: 20px; height: 20px; margin-right: 2px; }
+
+@container (max-width: 860px) {
+  #p-impacts .im-grid { grid-template-columns: minmax(0, 1fr); }
+  #p-impacts .im-key { grid-template-columns: repeat(4, auto); }
+  #p-impacts .im-list { columns: 2 240px; column-gap: var(--s5); }
+  #p-impacts .im-grp { break-inside: avoid; }
+}
+@media (max-width: 900px) {
+  #p-impacts .pb { padding-left: var(--gutter); padding-right: var(--gutter); }
+  #p-impacts .im-key { grid-template-columns: repeat(2, auto); }
+  #p-impacts .im-row { min-height: 36px; align-items: center; }
+  #p-impacts .im-grp .pin { width: 36px; height: 36px; }
+}

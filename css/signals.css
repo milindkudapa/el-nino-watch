@@ -1,0 +1,44 @@
+/* signals panel styles. Scope every rule under #p-signals. */
+#p-signals .pb { padding: 0; }
+@media (max-width: 1320px) { #p-signals .ph .meta .cnt { display: none; } } /* the data date outranks the count */
+#p-signals .pb > .empty { padding: var(--s3) var(--s4); }
+
+#p-signals .sg-head { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--rule); }
+#p-signals .sg-head h3 { font: 600 15px/1.3 var(--f-sans); }
+#p-signals .sg-head p { margin-top: 4px; font: 400 13px/1.45 var(--f-sans); color: var(--ink-2); max-width: 90ch; }
+
+#p-signals .log { list-style: none; margin: 0; padding: 0; max-height: 382px; overflow: auto; }
+#p-signals.wide .log { max-height: none; }
+#p-signals .gh { display: flex; justify-content: space-between; padding: 8px var(--s4) 6px; border-bottom: 1px solid var(--rule); background: var(--panel); color: var(--ink-2); }
+
+#p-signals .row { display: grid; grid-template-columns: 1fr 26px; align-items: start; gap: 0 8px; padding-right: var(--s4); border-bottom: 1px solid var(--rule-2); border-left: 2px solid transparent; }
+#p-signals .row:hover { background: var(--panel); }
+#p-signals .row.on { border-left-color: var(--cursor); }
+#p-signals .row .pin { margin-top: 8px; }
+
+#p-signals .ent { display: grid; grid-template-columns: 30px 20px 1fr auto; gap: 3px 10px; align-items: baseline; width: 100%; padding: 9px 0 9px calc(var(--s4) - 2px); text-align: left; color: var(--ink); background: none; border: 0; font: inherit; cursor: pointer; }
+#p-signals .ent:focus-visible { outline-offset: -2px; }
+
+#p-signals .sev { display: flex; gap: 2px; align-self: center; }
+#p-signals .sev i { width: 6px; height: 8px; border: 1px solid var(--ink-2); }
+#p-signals .sev i.f { background: var(--ink); border-color: var(--ink); }
+
+#p-signals .no { display: inline-block; min-width: 18px; height: 15px; align-self: center; text-align: center; font: 600 8.5px/15px var(--f-mono); background: var(--ink); color: var(--page); }
+#p-signals .row.on .no { background: var(--cursor); color: var(--cursor-ink); }
+
+#p-signals .tt { font: 600 13px/1.3 var(--f-sans); }
+#p-signals .row.on .tt { color: var(--cursor); }
+#p-signals .mv { font: 500 12px/1.3 var(--f-mono); text-align: right; white-space: nowrap; }
+#p-signals .mv small { display: block; font-size: 9px; color: var(--ink-3); letter-spacing: .04em; text-transform: uppercase; }
+#p-signals .dt { grid-column: 3 / 5; font: 400 12px/1.4 var(--f-sans); color: var(--ink-2); }
+
+@media (max-width: 900px) {
+  #p-signals .log { max-height: none; }
+  #p-signals .row { padding-right: var(--gutter); }
+  #p-signals .row .pin { margin-top: 4px; }
+  #p-signals .ent { grid-template-columns: 30px 20px 1fr auto; padding-left: calc(var(--gutter) - 2px); gap: 3px 8px; }
+  #p-signals .dt { grid-column: 1 / 5; }
+  #p-signals .row { grid-template-columns: 1fr 36px; }
+  #p-signals .gh { padding: 8px var(--gutter) 6px; }
+  #p-signals .sg-head { padding: var(--s3) var(--gutter); }
+}

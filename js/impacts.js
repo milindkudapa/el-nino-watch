@@ -1,316 +1,180 @@
-import { d3, REDUCE, $, $$, colorX, inkX, sgn, esc, empty, onResize, uid, latestRow, fmtShort, parseDay, tooltip, isMouse, reveal } from './core.js';
+// Impacts: typical El Niño teleconnection regions on a Pacific-centred equal-area world map.
+// Season and sector filters live in the control bar (app.js); this panel only reads state.season / state.sector.
+import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm';
+import { $, esc, empty, data, svgEl, redrawOn, box as boxOf } from './core.js';
+import { get, set, select } from './state.js';
 
-// Effect palette, deliberately independent of the red–blue sea-temperature scale painted on the same map.
-// Dry and wet also differ by texture (hatch / dots), warm and cool by a dotted ring, so colour is never the only cue.
-export const EFFECT = {
-  dry: { c: '#d39a45', w: 'Drier' },
-  wet: { c: '#2bb3c0', w: 'Wetter' },
-  warm: { c: '#f08a5d', w: 'Warmer' },
-  cool: { c: '#9db8ff', w: 'Cooler' },
-};
-const ORDER = ['dry', 'wet', 'warm', 'cool'];
-const SEASONS = ['DJF', 'MAM', 'JJA', 'SON'];
-const SEASON_NAMES = { DJF: 'Dec–Feb', MAM: 'Mar–May', JJA: 'Jun–Aug', SON: 'Sep–Nov', all: 'all seasons' };
-const SEASON_LONG = { DJF: 'December to February', MAM: 'March to May', JJA: 'June to August', SON: 'September to November' };
-// Short map labels (UI copy only; the full name is in the card and list).
+const EFFECTS = ['dry', 'wet', 'warm', 'cool'];
+const WORD = { dry: 'Drier', wet: 'Wetter', warm: 'Warmer', cool: 'Cooler' };
+const SEASON_OF_MONTH = ['DJF', 'DJF', 'MAM', 'MAM', 'MAM', 'JJA', 'JJA', 'JJA', 'SON', 'SON', 'SON', 'DJF'];
+// Short map labels (UI copy only; the list and Selection carry the full name).
 const SHORT = {
   peru_ecuador_coast: 'Peru–Ecuador coast', central_chile: 'Central Chile', se_south_america: 'SE South America', ne_brazil: 'NE Brazil',
-  northern_south_america: 'N. South America', central_america_caribbean: 'Central America', us_gulf_southeast: 'US Gulf & Southeast',
-  sw_us_north_mexico: 'SW US & N. Mexico', nw_north_america: 'NW North America', northern_us_canada_prairies: 'Northern US & Prairies',
+  northern_south_america: 'N South America', central_america_caribbean: 'Central America', us_gulf_southeast: 'US Gulf & SE',
+  sw_us_north_mexico: 'SW US & N Mexico', nw_north_america: 'NW North America', northern_us_canada_prairies: 'N US & Prairies',
   southern_africa: 'Southern Africa', east_africa: 'East Africa', ethiopian_highlands: 'Ethiopian highlands', sahel: 'Sahel', india: 'India',
   se_india_sri_lanka: 'SE India & Sri Lanka', mainland_se_asia: 'Mainland SE Asia', indonesia: 'Indonesia', philippines: 'Philippines',
-  southern_china: 'SE China', eastern_australia: 'Eastern Australia', sw_pacific_islands: 'SW Pacific islands', central_pacific_islands: 'Central Pacific islands',
-  hawaii: 'Hawaii', northern_europe: 'Northern Europe', west_antarctica: 'West Antarctica',
+  southern_china: 'Southern China', eastern_australia: 'Eastern Australia', sw_pacific_islands: 'SW Pacific islands',
+  central_pacific_islands: 'Central Pacific islands', hawaii: 'Hawaii', northern_europe: 'Northern Europe', west_antarctica: 'West Antarctica',
 };
-const short = (r) => SHORT[r.id] || String(r.name || '').split(' (')[0];
-const effectOf = (r) => EFFECT[r.effect] || { c: '#aaa', w: r.effect };
-const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const short = (r) => SHORT[r.id] || String(r.name || '').split(/[(,]/)[0].trim();
+const KM_PER_DEG = 111.2;
+// Equal Earth centred on 150°E: Pacific-centred with the seam in the mid-Atlantic, so no region circle is cut in two.
+const ROTATE = [-150, 0];
 
-function sentence(regions, season) {
-  const rs = regions.filter((r) => season === 'all' || r.season === season);
-  const n = d3.rollup(rs, (v) => v.length, (r) => r.effect);
-  const parts = [['dry', 'drier conditions to'], ['wet', 'wetter to'], ['warm', 'warmer to'], ['cool', 'cooler to']]
-    .filter(([k]) => n.get(k)).map(([k, w]) => `${w} <b style="color:${EFFECT[k].c}">${plural(n.get(k), 'region')}</b>`);
-  if (!parts.length) return `No typical El Niño regions are listed for ${SEASON_NAMES[season]}.`;
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
-  return `${season === 'all' ? 'Across the year' : `In ${SEASON_LONG[season]}`}, El Niño typically brings ${list}.`;
+export async function mount(el) {
+  el.innerHTML = `<div class="ph"><h2>Impacts</h2><span class="meta"></span></div>
+    <div class="pb"><div class="im-grid">
+      <figure class="im-map"><div class="im-svg"></div><figcaption class="im-cred"></figcaption></figure>
+      <div class="im-side"><ul class="im-key" aria-label="Symbol key"></ul><div class="im-list" role="list" aria-label="Regions"></div></div>
+    </div></div>`;
+  const [imp, ix] = await Promise.all([data.imp, data.ix]);
+  const regions = (imp?.regions || []).filter((r) => r && typeof r.id === 'string' && Number.isFinite(r.lat) && Number.isFinite(r.lon));
+  if (!regions.length) return empty($('.pb', el), 'Impact regions could not be loaded.');
+
+  const meta = $('.ph .meta', el), mapEl = $('.im-svg', el), keyEl = $('.im-key', el), listEl = $('.im-list', el);
+  $('.im-cred', el).textContent = `${imp.about || ''} Land: Natural Earth 1:110m.`.trim();
+  const shapes = new Map(regions.map((r) => [r.id, d3.geoCircle().center([r.lon, r.lat]).radius((r.radius_km || 300) / KM_PER_DEG)()]));
+
+  // Season defaults once per load to the linked region's season, else the data date's, unless the URL named one; 'All' (season=all) shows every season.
+  let seeded = new URLSearchParams(location.search).has('season');
+  const dataDate = ix?.state?.nino34_date || get().d;
+
+  let atlas; // undefined = loading, null = failed
+  const draw = (s) => {
+    if (!seeded && s.view === 'impacts') {
+      seeded = true;
+      const sea = regions.find((r) => r.id === s.region)?.season || (dataDate && SEASON_OF_MONTH[+String(dataDate).slice(5, 7) - 1]);
+      if (!s.season && sea) return set({ season: sea }); // redraw follows from the season change
+    }
+    const allS = !s.season || s.season === 'all';
+    const match = (r) => (allS || r.season === s.season) && (!s.sector || (r.sectors || []).includes(s.sector));
+    const shown = EFFECTS.concat([...new Set(regions.map((r) => r.effect))].filter((e) => !EFFECTS.includes(e)))
+      .flatMap((e) => regions.filter((r) => r.effect === e && match(r)).sort((a, b) => b.radius_km - a.radius_km));
+    const num = new Map(shown.map((r, i) => [r.id, i + 1]));
+    meta.textContent = `${shown.length} of ${regions.length} regions · ${allS ? 'all seasons' : s.season}${s.sector ? ` · ${s.sector}` : ''} · typical patterns, not forecasts`;
+    drawKey(keyEl, shown);
+    drawList(listEl, shown, num, s);
+    if (atlas === undefined) return empty(mapEl, 'Loading world map.');
+    if (atlas === null) return empty(mapEl, 'The world map could not be loaded. The region list still works.');
+    drawMap(mapEl, atlas, regions, shapes, match, num, s);
+  };
+
+  listEl.addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (b) select('region', b.dataset.id); });
+  redrawOn(el, draw, ['region', 'season', 'sector', 'pin', 'box']);
+
+  Promise.all([d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json'), import('https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm')])
+    .then(([topo, tj]) => tj.feature(topo, topo.objects.land))
+    .catch((e) => { console.warn('impacts atlas', e); return null; })
+    .then((land) => { atlas = land; if (!el.closest('[hidden]') && el.clientWidth) draw(get()); });
 }
 
-export function impactsSection(imp, state, hov) {
-  const regions = (imp?.regions || []).filter((r) => r && r.id != null && isFinite(r.lat) && isFinite(r.lon));
-  const mapEl = $('#impact-map');
-  if (!regions.length) {
-    $('#season-filter').hidden = true; $('.filters').hidden = true;
-    return empty($('.imp-layout'), 'Impact regions could not be loaded.');
-  }
-  $('#imp-src').textContent = imp.about || '';
-  const bandRow = latestRow(hov);
-  $('#band-key').hidden = !bandRow;
-  if (bandRow?.date) $('#band-key span').textContent = `Equatorial band, 5°S–5°N: OISST anomaly for ${fmtShort(bandRow.date)}, colours as in “Along the equator”. Dashed box: Niño 3.4.`;
-  const isNino = state?.phase === 'El Niño';
-  $('#imp-phase').innerHTML = !state
-    ? 'These are typical El Niño patterns. The current phase could not be loaded.'
-    : isNino
-      ? `A <b>${esc(state.strength || '')} El Niño</b> is under way. These are the places El Niño usually shifts rainfall and temperature: typical patterns, not forecasts. Every event differs.`
-      : `Conditions are currently <b>${esc(state.phase)}</b>, not El Niño. The regions below are typical El Niño patterns only, shown dimmed for reference.`;
-  $('#impacts').classList.toggle('dimmed', !!state && !isNino);
-  // season of the data, not of the visitor's clock (clock only if the data date is missing)
-  const dataDate = parseDay(state?.nino34_date || '');
-  const cur = ['DJF', 'DJF', 'MAM', 'MAM', 'MAM', 'JJA', 'JJA', 'JJA', 'SON', 'SON', 'SON', 'DJF'][(dataDate || new Date()).getUTCMonth()];
-  const st = { season: cur, sectors: new Set(), sel: null, hot: null };
-  const sectors = [...new Set(regions.flatMap((r) => r.sectors || []))].sort();
-  const visible = (r) => (st.season === 'all' || r.season === st.season) && (!st.sectors.size || (r.sectors || []).some((s) => st.sectors.has(s)));
-  const counts = d3.rollup(regions, (v) => v.length, (r) => r.season);
+// Symbol for one effect, shared by the key and the map so both read the same.
+function symbol(parent, effect, cx, cy, r, cls = '') {
+  const g = svgEl('g', { class: `rg rg-${esc(effect)} ${cls}` }, parent);
+  svgEl('circle', { cx, cy, r }, g);
+  if (effect === 'warm') svgEl('circle', { class: 'dot', cx, cy, r: Math.max(1.6, Math.min(3, r / 4)) }, g);
+  return g;
+}
 
-  // ---------- season small multiples (thumbnails drawn once the atlas arrives)
-  const sf = $('#season-filter');
-  sf.innerHTML = SEASONS.map((s) => `<button type="button" class="season" data-season="${s}" aria-pressed="${s === st.season}">
-      <span class="thumb" aria-hidden="true"></span>
-      <span class="s-cap"><b>${SEASON_NAMES[s]}</b> · ${plural(counts.get(s) || 0, 'region')}${s === cur ? '<span class="now-tag">Now</span>' : ''}</span>
-    </button>`).join('') + `<button type="button" class="season all" data-season="all" aria-pressed="false"><span class="thumb" aria-hidden="true"></span><span class="s-cap"><b>All seasons</b> · ${regions.length}</span></button>`;
-  const cf = $('#sector-filter');
-  cf.innerHTML = sectors.map((s) => `<button type="button" class="chip" data-sector="${esc(s)}" aria-pressed="false">${esc(s)}</button>`).join('');
+function drawKey(el, shown) {
+  el.innerHTML = '';
+  for (const e of EFFECTS) {
+    const li = document.createElement('li');
+    const svg = svgEl('svg', { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': 'true' }, li);
+    symbol(svg, e, 7, 7, 5.5);
+    li.insertAdjacentHTML('beforeend', `<span>${WORD[e]}</span><span class="num">${shown.filter((r) => r.effect === e).length}</span>`);
+    el.appendChild(li);
+  }
+}
 
-  // ---------- list (rebuilt only when filters change) + card
-  const list = $('#impact-list');
-  let numbered = false;
-  function rebuildList() {
-    const shown = regions.filter(visible);
-    let k = 0;
-    const groups = ORDER.concat([...new Set(shown.map((r) => r.effect))].filter((e) => !ORDER.includes(e)))
-      .map((e) => [e, shown.filter((r) => r.effect === e).sort((a, b) => b.radius_km - a.radius_km)]).filter(([, rs]) => rs.length);
-    list.innerHTML = groups.length ? groups.map(([e, rs]) => `<div class="grp"><h4 style="--eff:${effectOf({ effect: e }).c}">${esc(effectOf({ effect: e }).w)} · ${rs.length}</h4>
-      <ul>${rs.map((r) => { r._n = ++k; return `<li><button type="button" data-id="${esc(r.id)}" aria-pressed="${r.id === st.sel}">
-        <i class="sw sw-${esc(r.effect)}" aria-hidden="true"></i><span class="num" aria-hidden="true">${r._n}</span><span class="nm">${esc(r.name)}</span><small>${esc(SEASON_NAMES[r.season] || r.season)}</small></button></li>`; }).join('')}</ul></div>`).join('')
-      : '<p class="empty">No regions match these filters.</p>';
-    list.classList.toggle('numbered', numbered);
+function drawList(el, shown, num, s) {
+  if (!shown.length) return empty(el, 'No regions match this season and sector.');
+  const groups = [...new Set(shown.map((r) => r.effect))].map((e) => [e, shown.filter((r) => r.effect === e)]);
+  const focus = document.activeElement?.closest?.('.im-list') && document.activeElement.dataset.id;
+  el.innerHTML = groups.map(([e, rs]) => `<div class="im-grp" role="listitem"><h3 class="lbl">${esc(WORD[e] || e)} · ${rs.length}</h3><ul>${rs.map((r) => {
+    const pin = `region:${r.id}@${r.season}`, on = r.id === s.region;
+    return `<li class="row-h${on ? ' on' : ''}"><button type="button" class="im-row" data-id="${esc(r.id)}" aria-pressed="${on}">
+      <span class="n num" aria-hidden="true">${num.get(r.id)}</span><span class="nm">${esc(r.name)}</span><span class="ss num">${esc(r.season)}</span></button><button type="button" class="pin" data-pin="${esc(pin)}" aria-pressed="${s.pin.includes(pin)}" aria-label="Pin ${esc(r.name)}">+</button></li>`;
+  }).join('')}</ul></div>`).join('');
+  if (focus) el.querySelector(`button[data-id="${CSS.escape(focus)}"]`)?.focus();
+}
+
+function drawMap(el, land, regions, shapes, match, num, s) {
+  const W = Math.max(280, el.clientWidth), sphere = { type: 'Sphere' };
+  const proj = d3.geoEqualEarth().rotate(ROTATE).fitWidth(W - 2, sphere);
+  const H = Math.ceil(d3.geoPath(proj).bounds(sphere)[1][1]) + 2;
+  proj.translate([proj.translate()[0] + 1, proj.translate()[1] + 1]);
+  const path = d3.geoPath(proj);
+  const narrow = W < 560;
+
+  el.innerHTML = '';
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img',
+    'aria-label': `World map, equal-area projection centred on the Pacific, with ${num.size} typical El Niño impact regions. The list gives every region.` }, el);
+  const defs = svgEl('defs', {}, svg);
+  for (const [id, cls] of [['im-hatch', 'h'], ['im-hatch-on', 'h on']]) {
+    const p = svgEl('pattern', { id, patternUnits: 'userSpaceOnUse', width: 5, height: 5, patternTransform: 'rotate(45)' }, defs);
+    svgEl('line', { class: cls, x1: 0, y1: 0, x2: 0, y2: 5 }, p);
   }
-  function card() {
-    const el = $('#impact-card');
-    const r = regions.find((x) => x.id === st.sel);
-    if (!r) { el.innerHTML = `<p class="eyebrow">Summary</p><p>${sentence(regions, st.season)}</p><p class="hint">Select a region on the map or in the list for details.</p>`; return; }
-    const e = effectOf(r);
-    el.innerHTML = `<p class="eff" style="--eff:${e.c}"><i class="sw sw-${esc(r.effect)}" aria-hidden="true"></i>${esc(e.w)} · ${esc(SEASON_NAMES[r.season] || r.season)}</p>
-      <h3>${esc(r.name)}</h3><p>${esc(r.note)}</p>
-      <p class="tags">${(r.sectors || []).map((s) => `<span>${esc(s)}</span>`).join('')}</p>
-      <p class="small">Typical ${esc(r.phase || 'El Niño')} tendency · centred ${Math.abs(r.lat).toFixed(1)}°${r.lat < 0 ? 'S' : 'N'}, ${Math.abs(r.lon).toFixed(1)}°${r.lon < 0 ? 'W' : 'E'} · core radius about ${esc(r.radius_km)} km</p>`;
-  }
-  function syncSelection() {
-    $$('button[data-id]', list).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === st.sel)));
-    draw.sync?.();
-    card();
-  }
-  function select(id) { st.sel = id; syncSelection(); }
-  function largestVisible() { return d3.greatest(regions.filter(visible), (r) => r.radius_km)?.id ?? null; }
-  function filtersChanged() {
-    sf.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.season === st.season)));
-    $('#imp-sentence').innerHTML = sentence(regions, st.season);
-    rebuildList();
-    const sel = regions.find((r) => r.id === st.sel);
-    if (!sel || !visible(sel)) st.sel = largestVisible();
-    draw.filter?.();
-    syncSelection();
-  }
-  function hotRow(id) {
-    st.hot = id;
-    $$('button[data-id]', list).forEach((b) => b.classList.toggle('hot', b.dataset.id === id));
-    draw.sync?.();
+  svgEl('path', { class: 'sea', d: path(sphere) }, svg);
+  svgEl('path', { class: 'grat', d: path(d3.geoGraticule().step([30, 30])()) }, svg);
+  svgEl('path', { class: 'land', d: path(land) }, svg);
+  svgEl('path', { class: 'eq', d: path({ type: 'LineString', coordinates: [[-29.9, 0], [90, 0], [210, 0], [329.9, 0]] }) }, svg);
+  // The selected Niño box, so the cause sits on the same sheet as its effects.
+  const b = boxOf(s.box), [[x0, y0], [x1, y1]] = [proj([b.lon[0], b.lat[0]]), proj([b.lon[1], b.lat[1]])];
+  const nb = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+  svgEl('rect', { class: 'nbox', x: nb.x, y: nb.y, width: nb.w, height: nb.h }, svg);
+  const nbl = narrow ? null : svgEl('text', { class: 'nlab', x: nb.x + nb.w, y: nb.y + nb.h + 10, 'text-anchor': 'end' }, svg);
+  if (nbl) nbl.textContent = b.name.toUpperCase();
+
+  // Regions: largest first so small ones stay on top and clickable; filtered-out ones fade to outlines; selection drawn last.
+  const gReg = svgEl('g', { class: 'regs' }, svg);
+  const live = (r) => match(r) || r.id === s.region;
+  const order = [...regions].sort((a, b) => (a.id === s.region) - (b.id === s.region) || live(a) - live(b) || b.radius_km - a.radius_km);
+  const geo = new Map();
+  for (const r of order) {
+    const c = proj([r.lon, r.lat]), n = proj([r.lon, Math.min(89, r.lat + r.radius_km / KM_PER_DEG)]);
+    geo.set(r.id, { x: c[0], y: c[1], r: Math.max(4, Math.hypot(n[0] - c[0], n[1] - c[1])) });
+    const g = svgEl('g', { class: `rg rg-${esc(r.effect)}${live(r) ? '' : ' off'}${r.id === s.region ? ' on' : ''}` }, gReg);
+    svgEl('path', { d: path(shapes.get(r.id)) }, g);
+    if (r.effect === 'warm') svgEl('circle', { class: 'dot', cx: c[0], cy: c[1], r: 2.5 }, g);
+    if (!live(r)) continue;
+    svgEl('title', {}, g).textContent = `${r.name} · ${WORD[r.effect] || r.effect} · ${r.season}`;
+    g.addEventListener('click', () => select('region', r.id));
   }
 
-  sf.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; st.season = b.dataset.season; filtersChanged(); });
-  cf.addEventListener('click', (ev) => {
-    const b = ev.target.closest('button'); if (!b) return;
-    const s = b.dataset.sector;
-    st.sectors.has(s) ? st.sectors.delete(s) : st.sectors.add(s);
-    b.setAttribute('aria-pressed', String(st.sectors.has(s)));
-    $('.filters summary').dataset.n = st.sectors.size || '';
-    filtersChanged();
-  });
-  list.addEventListener('click', (ev) => { const b = ev.target.closest('button[data-id]'); if (b) select(b.dataset.id); });
-  list.addEventListener('pointerover', (ev) => { const b = ev.target.closest('button[data-id]'); hotRow(b ? b.dataset.id : null); });
-  list.addEventListener('pointerleave', () => hotRow(null));
-  list.addEventListener('focusin', (ev) => { const b = ev.target.closest('button[data-id]'); if (b) hotRow(b.dataset.id); });
-  list.addEventListener('focusout', () => hotRow(null));
-
-  // ---------- map
-  const draw = {};
-  st.sel = largestVisible();
-  filtersChanged();
-  mapEl.innerHTML = '<p class="map-wait">Loading world map…</p>';
-  d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json')
-    .then(async (topo) => {
-      const topojson = await import('https://cdn.jsdelivr.net/npm/topojson-client@3/+esm');
-      worldMap(topojson, topo);
-    })
-    .catch((e) => { console.warn('impacts map', e); empty(mapEl, 'The world map could not be loaded; the region list below still works.'); });
-
-  function worldMap(topojson, topo) {
-    const land = topojson.feature(topo, topo.objects.land);
-    const borders = topojson.mesh(topo, topo.objects.countries, (a, b) => a !== b);
-    const sphere = { type: 'Sphere' };
-    const shapes = new Map(regions.map((r) => [r.id, d3.geoCircle().center([r.lon, r.lat]).radius((r.radius_km || 300) / 111.2)()]));
-    const row = latestRow(hov);
-
-    // thumbnails
-    const tp = d3.geoEqualEarth().rotate([-150, 0]).fitExtent([[2, 2], [238, 116]], sphere), tpath = d3.geoPath(tp);
-    const landD = tpath(land), sphD = tpath(sphere);
-    $$('.season[data-season] .thumb', sf).forEach((t) => {
-      const s = t.closest('button').dataset.season;
-      t.innerHTML = `<svg viewBox="0 0 240 118"><path d="${sphD}" class="t-sph"/><path d="${landD}" class="t-land"/>${regions.filter((r) => s === 'all' || r.season === s)
-        .map((r) => `<path d="${tpath(shapes.get(r.id))}" fill="${effectOf(r).c}" fill-opacity=".75"/>`).join('')}</svg>`;
-    });
-
-    mapEl.innerHTML = '';
-    const tip = tooltip(mapEl);
-    let tipHtml = '';
-    const svg = d3.select(mapEl).append('svg').attr('class', 'world-svg').attr('role', 'img')
-      .attr('aria-label', `World map of typical El Niño impact regions on an equal-area projection centred on the Pacific. ${regions.length} regions; the list beside the map gives every region.`);
-    const defs = svg.append('defs');
-    const pid = { dry: uid('pd'), wet: uid('pw') };
-    const pd = defs.append('pattern').attr('id', pid.dry).attr('patternUnits', 'userSpaceOnUse').attr('width', 5).attr('height', 5).attr('patternTransform', 'rotate(45)');
-    pd.append('rect').attr('width', 5).attr('height', 5).attr('fill', EFFECT.dry.c).attr('fill-opacity', 0.16);
-    pd.append('line').attr('x1', 0).attr('y1', 0).attr('x2', 0).attr('y2', 5).attr('stroke', EFFECT.dry.c).attr('stroke-width', 1.6);
-    const pw = defs.append('pattern').attr('id', pid.wet).attr('patternUnits', 'userSpaceOnUse').attr('width', 5).attr('height', 5);
-    pw.append('rect').attr('width', 5).attr('height', 5).attr('fill', EFFECT.wet.c).attr('fill-opacity', 0.16);
-    pw.append('circle').attr('cx', 2.5).attr('cy', 2.5).attr('r', 1.1).attr('fill', EFFECT.wet.c);
-    const fillOf = (r) => (r.effect === 'dry' ? `url(#${pid.dry})` : r.effect === 'wet' ? `url(#${pid.wet})` : effectOf(r).c);
-    // the equatorial band is painted on ocean only (sphere minus land, even-odd)
-    const oceanClip = defs.append('clipPath').attr('id', uid('oc')).append('path').attr('clip-rule', 'evenodd');
-    const gBase = svg.append('g'), gBand = svg.append('g').attr('class', 'eq-band'), gReg = svg.append('g').attr('class', 'regions');
-    // hover + selection outlines are copies drawn on top; the hit paths underneath are never reordered
-    const gOv = svg.append('g').attr('class', 'reg-ov').attr('pointer-events', 'none');
-    const gLab = svg.append('g').attr('class', 'labels');
-    const gBandFill = gBand.append('g').attr('class', 'band-fill').attr('clip-path', `url(#${oceanClip.node().parentNode.id})`);
-    const gBandBox = gBand.append('g');
-    let path, proj, W, H, shown = false;
-
-    function render() {
-      W = mapEl.clientWidth || 900;
-      proj = d3.geoEqualEarth().rotate([-150, 0]);
-      proj.fitWidth(W - 8, sphere);
-      H = Math.ceil(d3.geoPath(proj).bounds(sphere)[1][1]) + 4;
-      proj.translate([proj.translate()[0] + 4, proj.translate()[1] + 2]);
-      path = d3.geoPath(proj);
-      svg.attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
-      numbered = W < 600;
-      list.classList.toggle('numbered', numbered);
-      gBase.html('');
-      gBase.append('path').attr('class', 'sphere').attr('d', path(sphere));
-      gBase.append('path').attr('class', 'grat').attr('d', path(d3.geoGraticule().step([30, 30])()));
-      gBase.append('path').attr('class', 'land').attr('d', path(land));
-      gBase.append('path').attr('class', 'borders').attr('d', path(borders));
-      gBase.append('path').attr('class', 'equator').attr('d', path({ type: 'LineString', coordinates: [[-30, 0], [90, 0], [210, 0], [329.9, 0]] }));
-      if (W >= 900) {
-        [['PACIFIC OCEAN', -128, -26], ['INDIAN OCEAN', 78, -24], ['ATLANTIC', -8, -24], ['SOUTHERN OCEAN', 150, -58]].forEach(([t, lo, la]) => {
-          const p = proj([lo, la]);
-          if (p) gBase.append('text').attr('class', 'ocean-l').attr('x', p[0]).attr('y', p[1]).attr('text-anchor', 'middle').text(t);
-        });
-      }
-      // this week's equatorial anomaly, the cause, painted across the Pacific
-      gBandFill.html(''); gBandBox.html('');
-      oceanClip.attr('d', path(sphere) + path(land));
-      if (row) {
-        const dl = hov.lons.length > 1 ? hov.lons[1] - hov.lons[0] : 2;
-        hov.lons.forEach((lo, j) => {
-          const v = row.row[j];
-          if (v == null) return;
-          const a = lo - dl / 2, b = lo + dl / 2;
-          gBandFill.append('path').attr('d', path({ type: 'Polygon', coordinates: [[[a, -5], [a, 5], [b, 5], [b, -5], [a, -5]]] })).attr('fill', colorX(v)).attr('stroke', colorX(v)).attr('stroke-width', 0.6);
-        });
-        // the hottest cell gets its value, so the dark record end reads as the peak, not as a gap
-        const mj = d3.maxIndex(row.row, (v) => v ?? -Infinity), mp = proj([hov.lons[mj], -5]);
-        if (mp) gBandBox.append('text').attr('class', 'band-max').attr('x', mp[0]).attr('y', mp[1] + 12).attr('text-anchor', 'middle').attr('fill', inkX(row.row[mj])).text(`${sgn(row.row[mj])}°`);
-        gBandBox.append('path').attr('class', 'n34-box').attr('d', path({ type: 'Polygon', coordinates: [[[190, -5], [190, 5], [240, 5], [240, -5], [190, -5]]] }));
-      }
-      // regions, big first so small ones sit on top
-      const sorted = [...regions].sort((a, b) => b.radius_km - a.radius_km);
-      gReg.selectAll('path.reg').data(sorted, (r) => r.id).join('path')
-        .attr('class', (r) => `reg reg-${r.effect}`)
-        .attr('d', (r) => path(shapes.get(r.id)))
-        .attr('fill', fillOf).attr('stroke', (r) => effectOf(r).c)
-        .on('pointerenter', (ev, r) => {
-          if (!visible(r)) return;
-          hotRow(r.id);
-          tipHtml = `<b>${esc(r.name)}</b><span>${esc(effectOf(r).w)} · ${esc(SEASON_NAMES[r.season] || r.season)}</span>`;
-          const [px, py] = d3.pointer(ev, mapEl); tip.show(tipHtml, px, py);
-        })
-        .on('pointermove', (ev, r) => { if (!isMouse(ev) || !visible(r)) return; const [px, py] = d3.pointer(ev, mapEl); tip.show(tipHtml, px, py); })
-        .on('pointerleave', () => { hotRow(null); tip.hide(); })
-        .on('click', (ev, r) => { if (visible(r)) select(r.id); });
-      labels();
-      sync();
-      if (!shown) {
-        if (REDUCE) shown = true;
-        else {
-          gReg.selectAll('path.reg').style('opacity', 0);
-          gOv.style('opacity', 0);
-          reveal(mapEl, () => {
-            shown = true;
-            gReg.selectAll('path.reg').transition().duration(500).delay((r, i) => 120 + i * 45).style('opacity', null);
-            gOv.transition().delay(400).duration(500).style('opacity', null);
-          }, 0.25);
-        }
-      }
+  // Labels on panel plates. Wide: greedy direct labels with leaders; narrow: numbers that match the list.
+  const gLab = svgEl('g', { class: 'labs' }, svg);
+  const placed = [{ x: 0, y: H - 1, w: W, h: 1 }, nb];
+  if (nbl) { const t = nbl.getBBox(); placed.push({ x: t.x, y: t.y, w: t.width, h: t.height }); }
+  // symbols are obstacles too, so no plate hides the circle it names (or a neighbour's)
+  // (small: the bounding square; large: the inscribed square, so a big circle doesn't push every label off the sheet)
+  for (const r of order) if (live(r)) { const q = geo.get(r.id), k = q.r < 24 ? q.r : q.r * 0.71; placed.push({ x: q.x - k, y: q.y - k, w: 2 * k, h: 2 * k }); }
+  const over = (a, o) => a.x < o.x + o.w + 2 && a.x + a.w + 2 > o.x && a.y < o.y + o.h + 2 && a.y + a.h + 2 > o.y;
+  const free = (a) => a.x >= 2 && a.y >= 2 && a.x + a.w <= W - 2 && a.y + a.h <= H - 2 && !placed.some((o) => over(a, o));
+  const labelled = order.filter(live).sort((a, b) => (b.id === s.region) - (a.id === s.region) || b.radius_km - a.radius_km); // selected first, then largest
+  for (const r of labelled) {
+    const { x: cx, y: cy, r: rad } = geo.get(r.id), on = r.id === s.region;
+    const g = svgEl('g', { class: `tag${on ? ' on' : ''}` }, gLab);
+    const rect = svgEl('rect', {}, g), t = svgEl('text', { 'dominant-baseline': 'central', 'text-anchor': 'middle' }, g);
+    t.textContent = narrow ? String(num.get(r.id) ?? '') : short(r).toUpperCase();
+    const bb = t.getBBox(), w = Math.ceil(bb.width) + 8, h = 13, gap = 5;
+    // off the symbol edge, leader back to it; the centroid only as a last resort
+    const cands = narrow ? [[rad + 3 + w / 2, 0], [-(rad + 3 + w / 2), 0], [0, -(rad + 3 + h / 2)], [0, rad + 3 + h / 2], [rad + w, -h], [-(rad + w), h], [0, 0]] : [[0, -(rad + gap + h / 2)], [0, rad + gap + h / 2], [rad + gap + w / 2, 0], [-(rad + gap + w / 2), 0],
+      ...[[1, -1], [-1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => [sx * (rad * 0.71 + gap + w / 2), sy * (rad * 0.71 + gap + h / 2)]),
+      [0, -(rad + 3 * gap + h)], [0, rad + 3 * gap + h], [0, 0]];
+    const at = ([dx, dy]) => ({ x: cx + dx - w / 2, y: cy + dy - h / 2, w, h });
+    const pick = cands.find((d) => free(at(d))) ?? (on || narrow ? cands[cands.length - 1] : null);
+    if (!pick) { g.remove(); continue; } // the list still names it
+    const a = at(pick);
+    placed.push(a);
+    rect.setAttribute('x', a.x); rect.setAttribute('y', a.y); rect.setAttribute('width', w); rect.setAttribute('height', h);
+    t.setAttribute('x', a.x + w / 2); t.setAttribute('y', a.y + h / 2 + 0.5);
+    if (pick[0] || pick[1]) {
+      const ang = Math.atan2(pick[1], pick[0]), sx = cx + rad * Math.cos(ang), sy = cy + rad * Math.sin(ang);
+      const ex = Math.max(a.x, Math.min(a.x + w, sx)), ey = Math.max(a.y, Math.min(a.y + h, sy));
+      if (Math.hypot(ex - sx, ey - sy) > 3) gLab.prepend(svgEl('line', { class: `lead${on ? ' on' : ''}`, x1: sx, y1: sy, x2: ex, y2: ey }));
     }
-
-    // Direct labels, greedy: biggest regions first; a label that would collide is dropped (the list still names it).
-    function labels() {
-      gLab.html('');
-      const vis = regions.filter(visible).sort((a, b) => b.radius_km - a.radius_km);
-      if (numbered) {
-        vis.forEach((r) => {
-          const c = proj([r.lon, r.lat]);
-          if (!c) return;
-          const g = gLab.append('g').attr('class', 'num-m').attr('data-id', r.id).attr('transform', `translate(${c[0]},${c[1]})`);
-          g.append('circle').attr('r', 7);
-          g.append('text').attr('dy', '0.35em').attr('text-anchor', 'middle').text(r._n);
-        });
-        return;
-      }
-      // obstacles: the equatorial band, then every placed label
-      const boxes = [];
-      if (row) { const b = gBand.node().getBBox(); boxes.push({ x: b.x, y: b.y - 2, w: b.width, h: b.height + 4 }); }
-      const over = (b, o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y;
-      const hit = (b) => boxes.some((o) => over(b, o)) || b.x < 2 || b.x + b.w > W - 2 || b.y < 2 || b.y + b.h > H - 2;
-      const shapeBox = new Map(vis.map((r) => { const [[x0, y0], [x1, y1]] = path.bounds(shapes.get(r.id)); return [r.id, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }]; }));
-      for (const r of vis) {
-        const sb = shapeBox.get(r.id);
-        if (!sb || !isFinite(sb.x)) continue;
-        const cx = sb.x + sb.w / 2, cy = sb.y + sb.h / 2, rx = sb.w / 2, ry = sb.h / 2;
-        const t = gLab.append('text').attr('class', 'reg-l').attr('data-id', r.id).text(short(r));
-        const bb = t.node().getBBox(), w = bb.width + 4, h = bb.height + 2, g = 6;
-        // centre first (inside its own shape), then around it, then further out
-        const cands = [[0, 0], [0, -(ry + g + h / 2)], [0, ry + g + h / 2], [rx + g + w / 2, 0], [-(rx + g + w / 2), 0],
-          ...[[1, -1], [-1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => [sx * (rx * 0.71 + g + w / 2), sy * (ry * 0.71 + g + h / 2)]),
-          [0, -(ry + 3 * g + h)], [0, ry + 3 * g + h]];
-        const boxAt = ([dx, dy]) => ({ x: cx + dx - w / 2, y: cy + dy - h / 2, w, h });
-        // every spot should also stay clear of other regions' shapes; if none is, allow overlap rather than drop the label
-        const others = vis.filter((o) => o !== r).map((o) => shapeBox.get(o.id));
-        const pick = cands.find((d) => !hit(boxAt(d)) && !others.some((o) => over(boxAt(d), o)))
-          ?? cands.find((d) => !hit(boxAt(d)));
-        if (!pick) { t.remove(); continue; }
-        const b = boxAt(pick);
-        boxes.push(b);
-        t.attr('x', b.x + w / 2).attr('y', b.y + h / 2).attr('dy', '0.35em').attr('text-anchor', 'middle');
-        if (pick[0] || pick[1]) { // leader from the shape's edge to the nearest point of the label
-          const a = Math.atan2(pick[1], pick[0]), sx = cx + rx * Math.cos(a), sy = cy + ry * Math.sin(a);
-          const ex = Math.max(b.x, Math.min(b.x + w, sx)), ey = Math.max(b.y, Math.min(b.y + h, sy));
-          if (Math.hypot(ex - sx, ey - sy) > 3) gLab.insert('line', ':first-child').attr('class', 'lead-l').attr('data-id', r.id).attr('x1', sx).attr('y1', sy).attr('x2', ex).attr('y2', ey);
-        }
-      }
-    }
-
-    function sync() {
-      gReg.selectAll('path.reg')
-        .classed('off', (r) => !visible(r)).classed('sel', (r) => r.id === st.sel).classed('hot', (r) => r.id === st.hot);
-      const ov = [st.hot, st.sel].filter((id, i, a) => id && a.indexOf(id) === i).map((id) => regions.find((r) => r.id === id)).filter((r) => r && visible(r));
-      gOv.selectAll('path').data(ov, (r) => r.id).join('path')
-        .attr('class', (r) => `ov ov-${r.effect}${r.id === st.sel ? ' sel' : ''}`).attr('d', (r) => path(shapes.get(r.id))).attr('stroke', (r) => effectOf(r).c);
-      gLab.selectAll('[data-id]').classed('sel', function () { return this.dataset.id === st.sel; }).classed('hot', function () { return this.dataset.id === st.hot; });
-    }
-    draw.sync = sync;
-    draw.filter = () => { labels(); sync(); };
-    render();
-    onResize(mapEl, render);
+    g.addEventListener('click', () => select('region', r.id));
   }
 }
