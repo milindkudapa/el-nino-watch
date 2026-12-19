@@ -1,0 +1,128 @@
+{
+ "updated": "2026-12-19T07:11:12Z",
+ "checked": "2026-12-19T07:11:12Z",
+ "sources": [
+  {
+   "name": "CPC weekly OISST Niño indices",
+   "url": "https://www.cpc.ncep.noaa.gov/data/indices/wksst9120.for",
+   "fetched": "2026-12-19T07:10:41Z",
+   "ok": true
+  },
+  {
+   "name": "CPC ONI",
+   "url": "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt",
+   "fetched": "2026-12-19T07:10:41Z",
+   "ok": true
+  },
+  {
+   "name": "CPC SOI (standardized)",
+   "url": "https://www.cpc.ncep.noaa.gov/data/indices/soi",
+   "fetched": "2026-12-19T07:10:41Z",
+   "ok": true
+  },
+  {
+   "name": "ERDDAP OISST v2.1 NRT time axis",
+   "url": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2025-12-19T12:00:00Z):1:(last)%5D",
+   "fetched": "2026-12-19T07:10:41Z",
+   "ok": true
+  },
+  {
+   "name": "ERDDAP OISST v2.1 NRT equatorial anomaly",
+   "url": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21NrtAgg.csv?anom%5B(2026-12-17T12:00:00Z)%5D%5B(0.0)%5D%5B(-4.875):3:(4.875)%5D%5B(120.125):2:(279.875)%5D",
+   "fetched": "2026-12-19T07:10:41Z",
+   "ok": true
+  },
+  {
+   "name": "Curated El Niño impacts (static)",
+   "url": "data/impacts.json",
+   "fetched": "2026-12-19T07:11:12Z",
+   "ok": true
+  },
+  {
+   "name": "NASA GIBS MUR25 SST anomaly (date domain)",
+   "url": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/GHRSST_L4_MUR25_Sea_Surface_Temperature_Anomalies/default/GoogleMapsCompatible_Level6/all/2026-10-20--2026-12-19.xml",
+   "fetched": "2026-12-19T07:11:12Z",
+   "ok": true
+  }
+ ],
+ "map": {
+  "sst_anomaly_layer": {
+   "layer": "GHRSST_L4_MUR25_Sea_Surface_Temperature_Anomalies",
+   "url_template": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GHRSST_L4_MUR25_Sea_Surface_Temperature_Anomalies/default/{date}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png",
+   "tile_matrix_set": "GoogleMapsCompatible_Level6",
+   "max_native_zoom": 6,
+   "tile_size": 256,
+   "date_format": "YYYY-MM-DD",
+   "latest_date": "2026-12-17",
+   "min_date": "2002-09-01",
+   "legend_url": "https://gibs.earthdata.nasa.gov/legends/GHRSST_Sea_Surface_Temperature_Anomalies_H.svg",
+   "range_degC": [
+    -3,
+    3
+   ],
+   "dataset": "GHRSST MUR25 L4 SST anomaly (NASA GIBS)",
+   "note": "Dates have gaps; if a tile 404s step back one day. Never request today's date.",
+   "available_dates": [
+    "2026-10-20",
+    "2026-10-21",
+    "2026-10-22",
+    "2026-10-23",
+    "2026-10-24",
+    "2026-10-25",
+    "2026-10-26",
+    "2026-10-27",
+    "2026-10-28",
+    "2026-10-29",
+    "2026-10-30",
+    "2026-10-31",
+    "2026-11-01",
+    "2026-11-02",
+    "2026-11-03",
+    "2026-11-04",
+    "2026-11-05",
+    "2026-11-06",
+    "2026-11-07",
+    "2026-11-08",
+    "2026-11-09",
+    "2026-11-10",
+    "2026-11-11",
+    "2026-11-12",
+    "2026-11-13",
+    "2026-11-14",
+    "2026-11-15",
+    "2026-11-16",
+    "2026-11-17",
+    "2026-11-18",
+    "2026-11-19",
+    "2026-11-20",
+    "2026-11-21",
+    "2026-11-22",
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-27",
+    "2026-11-28",
+    "2026-11-29",
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-02",
+    "2026-12-03",
+    "2026-12-04",
+    "2026-12-05",
+    "2026-12-06",
+    "2026-12-07",
+    "2026-12-08",
+    "2026-12-09",
+    "2026-12-10",
+    "2026-12-11",
+    "2026-12-12",
+    "2026-12-13",
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17"
+   ]
+  }
+ }
+}

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El Niño Watch: the tropical Pacific, daily</title>
+<meta name="description" content="Daily tracking of El Niño: Pacific sea surface temperature anomalies, Niño indices, the Southern Oscillation and typical impacts worldwide.">
+<meta name="theme-color" content="#050f18">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23b2182b'/%3E%3Cpath d='M2 16h28' stroke='%23f7f7f7' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://gibs.earthdata.nasa.gov" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,300;1,9..144,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="styles.css">
+<script>document.documentElement.classList.add('js');</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script type="module">
+import('./app.js').catch((e) => {
+  console.warn(e);
+  document.documentElement.classList.remove('js');
+  document.querySelector('main').insertAdjacentHTML('afterbegin', '<p class="empty">Charts could not be loaded. Please reload the page.</p>');
+});
+</script>
+</head>
+<body id="top">
+<a class="skip" href="#now">Skip to content</a>
+<header class="masthead">
+  <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>El Niño Watch</a>
+  <nav aria-label="Sections">
+    <a href="#now">Pacific now</a><a href="#evolution">Evolution</a><a href="#atmosphere">Atmosphere</a><a href="#impacts">Impacts</a><a href="#signals">Signals</a>
+  </nav>
+  <a id="now-pill" class="now-pill" href="#top"></a>
+  <canvas class="ribbon mast-ribbon" aria-hidden="true"></canvas>
+</header>
+
+<main>
+<section id="now" class="hero" aria-labelledby="now-h">
+  <div class="hero-top">
+    <div class="ht-head">
+      <p class="kicker" id="now-kicker">01 · Pacific now</p>
+      <h1 id="now-h">The tropical Pacific, <em>today</em></h1>
+    </div>
+    <div id="state" class="ht-num" aria-label="Current ENSO state">
+      <div class="skel" style="width:140px;height:12px"></div>
+      <div class="skel" style="width:240px;height:110px;margin-top:10px"></div>
+      <div class="skel" style="width:260px;height:10px;margin-top:18px"></div>
+    </div>
+    <p class="dek ht-dek" id="now-dek"><span class="skel" style="display:block;height:52px"></span></p>
+    <div class="ht-stats" id="stats"></div>
+  </div>
+  <nav class="sig-strip" id="sig-strip" aria-label="Today's signals" hidden></nav>
+
+  <figure class="map-wrap">
+    <div class="map-frame">
+      <div class="map-vignette" aria-hidden="true"></div>
+      <div id="hero-map" class="map" role="region" aria-label="Map of sea surface temperature anomaly across the tropical Pacific with the four Niño index boxes outlined"></div>
+      <div id="legend-hero" class="map-legend glass"></div>
+      <p id="map-loading" class="map-loading glass" role="status" hidden></p>
+      <div class="map-controls glass">
+        <button id="play" class="btn icon" type="button" aria-pressed="false" aria-label="Play" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M7 5l12 7-12 7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+        </button>
+        <label class="scrub">
+          <span class="sr-only">Map date</span>
+          <input id="scrub" type="range" min="0" max="0" value="0" disabled>
+        </label>
+        <output id="map-date" class="mono" for="scrub">–</output>
+        <button id="map-latest" class="btn text" type="button" disabled>Latest</button>
+      </div>
+    </div>
+    <figcaption>
+      <div id="eq-ribbon" class="eq-ribbon" role="img"></div>
+      <p class="source">Map: daily SST anomaly, GHRSST MUR 0.25° via NASA GIBS. Boxes: CPC weekly Niño indices, 1991–2020 base<span id="map-note" role="status"></span></p>
+      <p class="updated" id="updated"></p>
+    </figcaption>
+  </figure>
+</section>
+
+<section id="evolution" class="chapter band" aria-labelledby="evo-h">
+  <canvas class="ribbon chapter-ribbon" aria-hidden="true"></canvas>
+  <p class="kicker" data-reveal>02 · Evolution</p>
+  <h2 id="evo-h" data-reveal>How the warmth built</h2>
+  <p class="dek" id="evo-dek" data-reveal></p>
+  <div class="block" data-reveal>
+    <div class="block-head">
+      <div><p class="eyebrow">Niño 3.4 · weekly · °C from 1991–2020 normal</p><h3>Niño 3.4, week by week</h3></div>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Time range">
+          <button type="button" data-range="1" aria-pressed="false">1y</button>
+          <button type="button" data-range="5" aria-pressed="true">5y</button>
+          <button type="button" data-range="all" aria-pressed="false">All</button>
+        </div>
+        <div class="chips" role="group" aria-label="Show other Niño regions">
+          <button type="button" class="chip" data-region="nino12" aria-pressed="false">Niño 1+2</button>
+          <button type="button" class="chip" data-region="nino3" aria-pressed="false">Niño 3</button>
+          <button type="button" class="chip" data-region="nino4" aria-pressed="false">Niño 4</button>
+        </div>
+      </div>
+    </div>
+    <div id="series" class="chart" role="img" aria-label="Line chart of weekly Niño 3.4 sea surface temperature anomaly with El Niño and La Niña strength bands"></div>
+    <p class="source">Weekly OISST Niño indices, NOAA CPC. Bands: ±0.5 weak, ±1.0 moderate, ±1.5 strong, ±2.0 very strong. Above +3 °C the line colour continues into magenta.</p>
+  </div>
+  <div class="two">
+    <div class="block" data-reveal>
+      <div class="block-head"><div><p class="eyebrow">Niño 3.4 · months from January of onset year</p><h3>Against past great events</h3></div></div>
+      <div id="analogs" class="chart" role="img" aria-label="Niño 3.4 for the current event compared with past great events"></div>
+      <p class="source">Weekly CPC Niño 3.4. Hover or focus an event label to isolate it.</p>
+    </div>
+    <div class="block" data-reveal>
+      <div class="block-head"><div><p class="eyebrow">Equator, 5°S–5°N · weekly</p><h3>Along the equator</h3></div><p id="hov-read" class="mono readout"></p></div>
+      <div id="hov" class="hov"></div>
+      <p class="source" id="hov-src">Equatorial SST anomaly, NOAA OISST v2.1.</p>
+    </div>
+  </div>
+</section>
+
+<section id="atmosphere" class="chapter" aria-labelledby="atm-h">
+  <canvas class="ribbon chapter-ribbon" aria-hidden="true"></canvas>
+  <p class="kicker" data-reveal>03 · Atmosphere</p>
+  <h2 id="atm-h" data-reveal>Is the air answering the ocean?</h2>
+  <p class="dek" id="atm-dek" data-reveal></p>
+  <div class="two wide-left">
+    <div class="block" data-reveal>
+      <div class="block-head"><div><p class="eyebrow">Monthly · negative = weaker trade winds, the El Niño direction</p><h3>Southern Oscillation Index</h3></div></div>
+      <div id="soi" class="chart" role="img" aria-label="Bar chart of the monthly Southern Oscillation Index over the past six years"></div>
+      <p class="source">Monthly standardized SOI, NOAA CPC. Colours inverted: negative SOI (weaker trades) is shown warm.</p>
+    </div>
+    <div class="block" data-reveal>
+      <div class="block-head"><div><p class="eyebrow">Niño 3.4 vs SOI · last 24 months</p><h3>Coupling</h3></div></div>
+      <div id="coupling"></div>
+    </div>
+  </div>
+</section>
+
+<section id="impacts" class="chapter band" aria-labelledby="imp-h">
+  <canvas class="ribbon chapter-ribbon" aria-hidden="true"></canvas>
+  <p class="kicker" data-reveal>04 · World impacts</p>
+  <h2 id="imp-h" data-reveal>Where El Niño is usually felt</h2>
+  <p id="imp-phase" class="dek" data-reveal></p>
+  <div class="season-strip" role="group" aria-label="Season" id="season-filter"></div>
+  <div class="imp-bar">
+    <p class="imp-sentence" id="imp-sentence" aria-live="polite"></p>
+    <details class="filters"><summary>Filter by sector</summary><div class="chips" role="group" aria-label="Filter by sector" id="sector-filter"></div></details>
+  </div>
+  <div class="imp-layout">
+    <figure class="imp-fig">
+      <div id="impact-map" class="world"></div>
+      <figcaption>
+        <div class="effect-key" aria-hidden="true">
+          <span class="k"><i class="sw sw-dry"></i>Drier</span><span class="k"><i class="sw sw-wet"></i>Wetter</span><span class="k"><i class="sw sw-warm"></i>Warmer</span><span class="k"><i class="sw sw-cool"></i>Cooler</span>
+          <span class="k" id="band-key"><i class="sw sw-band"></i><span>Equatorial band, 5°S–5°N: latest OISST anomaly, colours as in “Along the equator”. Dashed box: Niño 3.4.</span></span>
+        </div>
+        <p class="source"><span id="imp-src"></span> Shapes are true-size on an equal-area projection; faint shapes belong to other seasons.</p>
+      </figcaption>
+    </figure>
+    <aside class="impact-side" aria-label="Region details">
+      <div id="impact-card" class="card" aria-live="polite"></div>
+    </aside>
+    <div id="impact-list" class="impact-list" role="group" aria-label="Impact regions"></div>
+  </div>
+</section>
+
+<section id="signals" class="chapter" aria-labelledby="sig-h">
+  <canvas class="ribbon chapter-ribbon" aria-hidden="true"></canvas>
+  <div class="kicker-row" data-reveal>
+    <p class="kicker">05 · Signals</p>
+    <label class="date-pick"><span>Brief for</span> <select id="sig-date"></select></label>
+  </div>
+  <h2 id="sig-h" data-reveal>Daily brief</h2>
+  <div id="brief"></div>
+</section>
+</main>
+
+<footer>
+  <canvas class="ribbon chapter-ribbon" aria-hidden="true"></canvas>
+  <h2>Sources</h2>
+  <div id="sources"></div>
+  <p class="fine">Index anomalies use a 1991–2020 base. The map (GHRSST MUR) and the equatorial section (OISST, 1971–2000) use their own climatologies, so values can differ slightly. Impact regions are typical El Niño tendencies, not forecasts.</p>
+  <div class="signoff">
+    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>El Niño Watch</a>
+    <p><span id="foot-updated"></span> · <a href="#top">Back to top ↑</a></p>
+  </div>
+</footer>
+</body>
+</html>

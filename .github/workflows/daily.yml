@@ -1,0 +1,30 @@
+name: daily
+on:
+  schedule:
+    - cron: "0 14 * * *"   # after NOAA/CPC daily updates
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: daily
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.34.2 anthropic==2.23.0   # pinned: this job holds secrets; bump deliberately
+      - run: python pipeline/test_pipeline.py
+      - run: python pipeline/run.py
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ENSO_MODEL: ${{ vars.ENSO_MODEL }}
+        continue-on-error: true   # partial source failures still commit what succeeded
+      - name: Commit data
+        run: |
+          git config user.name "enso-watch-bot"
+          git config user.email "enso-watch-bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || (git commit -m "data: $(date -u +%F)" && git push)
