@@ -39,13 +39,16 @@ function fromURL() {
   return o;
 }
 
-// Query string for the current state: d, box, r, cmp always; the rest only when set.
-export function query(s = S) {
+// Query string for the current state. full (Copy, Cite): d, box, r, cmp always, so a shared link pins the day.
+// !full (address bar): only what differs from defaults, so a bookmark follows the latest day.
+export function query(s = S, full = true) {
   const q = [];
+  const latest = known.d ? known.d[known.d.length - 1] : null;
   if (s.view !== 'console') q.push(['view', s.view]);
   for (const k of URL_KEYS) {
     if (k === 'view') continue;
     const v = k === 'pin' ? s.pin.join(',') : s[k];
+    if (!full && ALWAYS.includes(k) && (k === 'd' ? v === latest : v === DEFAULTS[k])) continue;
     if (ALWAYS.includes(k) ? v != null : v) q.push([k, v]);
   }
   return '?' + q.map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%40/g, '@').replace(/%2B/g, '+').replace(/%20/g, '+')}`).join('&');
@@ -62,7 +65,7 @@ export function set(patch) {
   const ch = new Set(Object.keys(DEFAULTS).filter((k) => !same(S[k], next[k])));
   if (!ch.size) return;
   S = next;
-  if (ready) history[ch.has('view') && !popping ? 'pushState' : 'replaceState'](null, '', query() + location.hash);
+  if (ready) history[ch.has('view') && !popping ? 'pushState' : 'replaceState'](null, '', (query(S, false).replace(/^\?$/, location.pathname)) + location.hash);
   notify(ch);
 }
 
@@ -105,7 +108,7 @@ export function configure(k) {
   S = { ...DEFAULTS, ...fromURL() };
   for (const key of ['d', 'issue', 'cmp', 'sig', 'region', 'sector']) S[key] = clean(key, S[key]);
   ready = true;
-  history.replaceState(null, '', query() + location.hash);
+  history.replaceState(null, '', (query(S, false).replace(/^\?$/, location.pathname)) + location.hash);
   notify(new Set(['*']));
 }
 

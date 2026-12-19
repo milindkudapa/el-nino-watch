@@ -280,7 +280,8 @@ table.ch { width: 100%; border-collapse: collapse; }
 .ph { display: flex; align-items: center; gap: 14px; min-height: var(--ph-h); padding: 0 var(--s4); border-bottom: 1px solid var(--rule-2); }
 .ph h2 { font: 600 11px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .ph .meta { font: 400 10px/1.2 var(--f-mono); color: var(--ink-3); min-width: 0; flex-shrink: 100; /* meta yields before the readout */ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph .r { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: none; }
+.ph .r { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: 0 1 auto; min-width: 0; }
+.ph .r > .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .pb { padding: var(--s3) var(--s4) 14px; position: relative; min-width: 0; }
 
 /* value plates: small text never sits on a scale colour */
