@@ -72,6 +72,7 @@
 #p-pacific .pc-cart i { width: var(--cw); height: 10px; display: block; outline: 1px solid var(--rule); outline-offset: -1px; }
 #p-pacific .pc-cart .ceil-t { position: absolute; left: calc(var(--cw) * 14 - 1px); top: -3px; height: 16px; border-left: 2px solid var(--ink); }
 #p-pacific .pc-cart .gap { width: 10px; flex: none; }
+#p-pacific .pc-cart i.t { width: calc(var(--cw) + 6px); } /* tail cells (OISST legend): room for +3 +4 +5 ticks */
 #p-pacific .pc-cart .tk { position: relative; height: 24px; font: 500 8.5px/1 var(--f-mono); color: var(--ink-3); }
 #p-pacific .pc-cart .tk span { position: absolute; top: 4px; transform: translateX(-50%); white-space: nowrap; }
 #p-pacific .pc-cart .tk .ceil { color: var(--ink); font-weight: 600; }
@@ -90,6 +91,7 @@
   #p-pacific.fit .box .lab text { font-size: 11px; }
   #p-pacific.fit .tag text { font-size: 10px; }
   #p-pacific .pc-cart { position: static; margin: 0 var(--gutter) 12px; display: inline-block; }
+  #p-pacific .ph .meta, #p-pacific .pc-wh .meta { white-space: normal; overflow: visible; } /* two lines beat an ellipsis on the date */
   #p-pacific .pc-credit { flex-direction: column; gap: 4px; padding: 0 var(--gutter) 12px; }
   #p-pacific .pc-wake { margin-bottom: 72px; }
 }

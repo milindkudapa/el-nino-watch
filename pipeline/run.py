@@ -78,7 +78,7 @@ def save(name, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
-        big = name in ("indices.json", "hovmoller.json")
+        big = name in ("indices.json", "hovmoller.json", "sstgrid.json")
         json.dump(obj, f, allow_nan=False, ensure_ascii=False,
                   separators=(",", ":") if big else None, indent=None if big else 1)
     os.replace(tmp, path)
@@ -277,6 +277,68 @@ def step_hovmoller():
     return out
 
 
+# ---------------------------------------------------------------- sstgrid (map tail above +3)
+
+# 1-degree sample of the 0.25-degree grid over the map extent (120E-290E, 24S-24N): every 4th cell.
+GRID_LAT = (-23.875, 4, 48)   # first centre, stride in 0.25-degree cells, count -> -23.875 .. 23.125
+GRID_LON = (120.125, 4, 170)  # -> 120.125 .. 289.125
+GRID_DAYS = 61                # GIBS map scrubber shows the last 60 days
+NAN8 = -128
+
+
+def encode_grid(rows):
+    """rows: [time, zlev, lat, lon, anom] for one day -> base64(gzip(int8 tenths of a degree)), row-major
+    from the south row, west to east; NaN/land/missing cell = -128; values clamp to +-12.7."""
+    import base64, gzip
+    la0, ls, nla = GRID_LAT
+    lo0, os_, nlo = GRID_LON
+    buf = bytearray([NAN8 & 0xFF]) * (nla * nlo)
+    for _t, _z, lat, lon, a in rows:
+        i = round((float(lat) - la0) / (0.25 * ls))
+        j = round((float(lon) - lo0) / (0.25 * os_))
+        if a not in ("NaN", "") and 0 <= i < nla and 0 <= j < nlo:
+            buf[i * nlo + j] = max(-127, min(127, round(float(a) * 10))) & 0xFF
+    return base64.b64encode(gzip.compress(bytes(buf), 9, mtime=0)).decode()
+
+
+def decode_grid(s):
+    """Inverse of encode_grid, for the self-check: [value or None] row-major."""
+    import base64, gzip
+    return [None if b == 128 else (b - 256 if b > 127 else b) / 10 for b in gzip.decompress(base64.b64decode(s))]
+
+
+def step_sstgrid():
+    start = (dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=GRID_DAYS)).isoformat() + "T12:00:00Z"
+    _, trows = parse_erddap_csv(fetch("ERDDAP OISST v2.1 NRT time axis (map window)",
+                                      f"{ERDDAP}?time%5B({start}):1:(last)%5D"))
+    times = [r[0] for r in trows]
+    la0, ls, nla = GRID_LAT
+    lo0, os_, nlo = GRID_LON
+    q = lambda t: (f"{ERDDAP}?anom%5B({t})%5D%5B(0.0)%5D%5B({la0}):{ls}:({la0 + 0.25 * ls * (nla - 1)})%5D"
+                   f"%5B({lo0}):{os_}:({lo0 + 0.25 * os_ * (nlo - 1)})%5D")
+    entry = {"name": "ERDDAP OISST v2.1 NRT map grid (1°)", "url": q(times[-1]), "fetched": now_iso()}
+    SOURCES.append(entry)
+    geo = {"lat0": la0, "dlat": 0.25 * ls, "nlat": nla, "lon0": lo0, "dlon": 0.25 * os_, "nlon": nlo}
+    old = load("sstgrid.json", {}) or {}
+    prev = old.get("days", {}) if all(old.get(k) == v for k, v in geo.items()) else {}  # grid changed -> refetch all
+    days = {}
+    with requests.Session() as http:
+        for t in times:
+            d = t[:10]
+            # ponytail: NRT days are reused once fetched; refetch all if NOAA ever revises NRT in place
+            days[d] = prev.get(d) or encode_grid(parse_erddap_csv(fetch(entry["name"], q(t), 120, entry, http))[1])
+    entry["ok"] = True  # a reused-only run made no request but is still current
+    if len(days) < 20:
+        raise ValueError(f"sstgrid too small: {len(days)} days")
+    save("sstgrid.json", {
+        "updated": now_iso(), "source": "NOAA OISST v2.1 (NRT) via CoastWatch ERDDAP",
+        "baseline": "OISST v2.1 1971-2000 climatology",
+        **geo,
+        "encoding": "per day: base64(gzip(int8)), value/10 = anomaly degC, -128 = no data; rows south->north, cols west->east",
+        "days": dict(sorted(days.items())),
+    })
+
+
 # ---------------------------------------------------------------- impacts
 
 IMPACT_KEYS = {"id", "name", "lat", "lon", "radius_km", "effect", "season", "sectors", "note", "phase"}
@@ -336,7 +398,8 @@ def main():
     os.makedirs(DATA, exist_ok=True)
     meta_prev = load("meta.json", {}) or {}
     results = {}
-    for name, fn in [("indices", step_indices), ("hovmoller", step_hovmoller), ("impacts", step_impacts)]:
+    for name, fn in [("indices", step_indices), ("hovmoller", step_hovmoller), ("sstgrid", step_sstgrid),
+                     ("impacts", step_impacts)]:
         try:
             fn()
             results[name] = "ok"

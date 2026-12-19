@@ -1,5 +1,5 @@
 // Stepped anomaly scale. Colours live in css/base.css (--b0…--b15 per theme); this reads them, never hard-codes them.
-// Bins: <−3 | 0.5 °C steps to +3 | +3…4 | +4…5 | ≥+5.  b13 is the map ceiling (GIBS clips at ±3).
+// Bins: <−3 | 0.5 °C steps to +3 | +3…4 | +4…5 | ≥+5.  GIBS imagery clips at +3; the map fills b13–b15 from OISST where it can.
 
 export const EDGES = [-3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5]; // lower edge of b1…b15
 export const MAP_CEILING = 13;

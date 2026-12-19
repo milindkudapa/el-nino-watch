@@ -99,6 +99,11 @@ h = run.hovmoller_from_rows([["2026-10-30T12:00:00Z", "0", "-4.875", "120.125", 
                              ["2026-10-30T12:00:00Z", "0", "0.125", "279.875", "NaN"]])
 assert h["2026-10-30"][0] == 1.5 and h["2026-10-30"][-1] is None and len(h["2026-10-30"]) == 80
 
+# Map grid: int8 tenths, south row first, NaN -> None, clamp at +12.7, unknown cells stay None
+g = run.decode_grid(run.encode_grid([["t", "0", "-23.875", "120.125", "5.66"], ["t", "0", "23.125", "289.125", "-1.04"],
+                                     ["t", "0", "-22.875", "121.125", "NaN"], ["t", "0", "0.125", "200.125", "40"]]))
+assert (g[0], g[170 + 1], g[-1], g[24 * 170 + 80], g[5], len(g)) == (5.7, None, -1.0, 12.7, None, 48 * 170), g[:3]
+
 # impacts file in repo is valid
 assert run.validate_impacts(run.load("impacts.json")) >= 20
 print("ok")

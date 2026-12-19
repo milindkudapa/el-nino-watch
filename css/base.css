@@ -25,11 +25,11 @@
   --cursor: #06684e;      /* selection only */
   --cursor-ink: #ffffff;
 
-  /* anomaly bins (°C): b0 <−3 · b1…b12 0.5 steps · b13 +3…4 (map ceiling) · b14 +4…5 · b15 ≥+5 */
+  /* anomaly bins (°C): b0 <−3 · b1…b12 0.5 steps · b13 +3…4 · b14 +4…5 · b15 ≥+5 */
   --b0: #102552; --b1: #1d3a7a; --b2: #2c5396; --b3: #4670ad; --b4: #6e91c3; --b5: #9cb2cf;
   --b6: #c5ced7; --b7: #d9cdc6;
   --b8: #e4ad92; --b9: #d9845f; --b10: #c75b3a; --b11: #ab3a24; --b12: #862116; --b13: #631210;
-  --b14: #45091f; --b15: #24061c;
+  --b14: #8f1d5e; --b15: #c4589b; /* above +4 turns magenta, so the hottest core reads lighter, not merged into black */
   color-scheme: light;
 }
 
@@ -333,8 +333,8 @@ table.ch { width: 100%; border-collapse: collapse; }
   .step output { padding: 0 6px; font-size: 11px; line-height: 34px; min-width: 0; }
   .seg button { height: 34px; padding: 0 7px; }
   select.sq { height: 36px; }
-  #g-cmp { flex: 0 1 auto; min-width: 0; }
-  #cmpsel { min-width: 0; max-width: 100%; padding: 0 18px 0 6px; background-position: right 6px center; }
+  #g-cmp { flex: none; }
+  #cmpsel { padding: 0 18px 0 6px; background-position: right 6px center; min-width: calc(7ch + 32px); } /* longest option (2015-16) + padding + a few px slack for other font metrics */
   .pin { width: 36px; height: 36px; }
   .ch .pin { width: 32px; height: 32px; }
   .btn { height: 36px; }

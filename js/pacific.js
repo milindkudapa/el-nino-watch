@@ -1,6 +1,7 @@
 // Pacific map + the wake. One wide panel; the wake sits under the map on the map's own longitude axis.
 // Map: NASA GIBS MUR25 anomaly via WMS (two requests across the antimeridian), decoded to 0.1 °C classes, recoloured with the theme scale.
-import { $, esc, sgn, fmtD, lonLabel, svgEl, data, weekly, signalsFor, signalOrder, BOXES, EXTENT, MON, redrawOn, keepFocus } from './core.js';
+// GIBS's top class is [3, +INF); those pixels take their value from the NOAA OISST 1° grid (data/sstgrid.json) when that day exists.
+import { $, esc, sgn, fmtD, lonLabel, svgEl, data, weekly, getJSON, signalsFor, signalOrder, BOXES, EXTENT, MON, redrawOn, keepFocus } from './core.js';
 import { get, set, select } from './state.js';
 import { rampRGB, binIndex, tokRGB, tok } from './scale.js';
 
@@ -16,6 +17,7 @@ const PAL = '107,0,219 116,0,214 127,0,211 137,0,207 150,0,202 145,9,204 127,26,
   .split(' ').map((s) => s.split(',').map(Number));
 const classVal = (i) => -3.05 + 0.1 * i;
 const CLASS_BIN = PAL.map((_, i) => binIndex(classVal(i)));
+const TOP = PAL.length - 1; // [3.0, +INF)
 const LUT = new Map();
 function classOf(r, g, b) {
   const k = (r << 16) | (g << 8) | b;
@@ -26,6 +28,52 @@ function classOf(r, g, b) {
     LUT.set(k, c);
   }
   return c;
+}
+
+// ---------------------------------------------------------------- OISST tail (values above +3)
+// sstgrid.json: per day base64(gzip(int8 tenths)), rows south→north from lat0, cols west→east from lon0; −128 = no data.
+let SG = null;
+const sgDays = new Map();
+// date → Promise<{ f, day } | null>; OISST NRT can lag GIBS by a day, so the day before stands in (and the note names it).
+function oisst(d) {
+  const prev = new Date(Date.parse(d) - 864e5).toISOString().slice(0, 10);
+  const day = [d, prev].find((k) => typeof SG?.days?.[k] === 'string');
+  if (!day || typeof DecompressionStream === 'undefined') return Promise.resolve(null);
+  if (!sgDays.has(day)) {
+    const bytes = Uint8Array.from(atob(SG.days[day]), (c) => c.charCodeAt(0));
+    sgDays.set(day, new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+      .then((b) => {
+        const f = Float32Array.from(new Int8Array(b), (v) => (v === -128 ? NaN : v / 10)), o = f.slice(), { nlat, nlon } = SG;
+        // one ring of coastal fill (mean of valid 8-neighbours) so bilinear always has four corners near land: no square steps at cell edges
+        for (let i = 0; i < nlat; i++) for (let j = 0; j < nlon; j++) {
+          if (o[i * nlon + j] === o[i * nlon + j]) continue;
+          let s = 0, n = 0;
+          for (let a = Math.max(0, i - 1); a <= Math.min(nlat - 1, i + 1); a++) for (let b = Math.max(0, j - 1); b <= Math.min(nlon - 1, j + 1); b++) { const v = o[a * nlon + b]; if (v === v) { s += v; n++; } }
+          if (n) f[i * nlon + j] = s / n;
+        }
+        return f;
+      })
+      .catch(() => null));
+  }
+  return sgDays.get(day).then((f) => (f ? { f, day } : null));
+}
+// Per map cell: NaN unless the cell is in the saturated class, then max(3, NaN-aware bilinear OISST value); 3.05 where OISST has no ocean nearby.
+function tailFor(g, f) {
+  const { lat0, dlat, nlat, lon0, dlon, nlon } = SG, t = new Float32Array(GW * GH).fill(NaN);
+  if (f.length !== nlat * nlon) return null;
+  for (let y = 0; y < GH; y++) {
+    const fy = Math.max(0, Math.min(nlat - 1.001, (LAT[0] - (y + 0.5) / RES - lat0) / dlat)), i0 = Math.floor(fy), wy = fy - i0;
+    for (let x = 0; x < GW; x++) {
+      if (g[y * GW + x] !== TOP) continue;
+      const fx = Math.max(0, Math.min(nlon - 1.001, (LON[0] + (x + 0.5) / RES - lon0) / dlon)), j0 = Math.floor(fx), wx = fx - j0;
+      let s = 0, n = 0;
+      for (const [i, j, w] of [[i0, j0, (1 - wy) * (1 - wx)], [i0, j0 + 1, (1 - wy) * wx], [i0 + 1, j0, wy * (1 - wx)], [i0 + 1, j0 + 1, wy * wx]]) {
+        const v = f[i * nlon + j]; if (v === v && w > 0) { s += v * w; n += w; }
+      }
+      t[y * GW + x] = n ? Math.max(3, s / n) : classVal(TOP);
+    }
+  }
+  return t;
 }
 
 let LAYER = 'GHRSST_L4_MUR25_Sea_Surface_Temperature_Anomalies';
@@ -44,13 +92,15 @@ const grids = new Map(), ready = new Map();
 function getGrid(d) {
   if (!grids.has(d)) {
     const wW = (180 - LON[0]) * RES, wE = GW - wW;
-    const p = Promise.all([wms(`${LAT[1]},${LON[0]},${LAT[0]},180`, wW, d), wms(`${LAT[1]},-180,${LAT[0]},${LON[1] - 360}`, wE, d)].map((u, k) => part(u, k ? wE : wW)))
-      .then(([a, b]) => {
+    const p = Promise.all([...[wms(`${LAT[1]},${LON[0]},${LAT[0]},180`, wW, d), wms(`${LAT[1]},-180,${LAT[0]},${LON[1] - 360}`, wE, d)].map((u, k) => part(u, k ? wE : wW)), oisst(d)])
+      .then(([a, b, f]) => {
         const g = new Uint8Array(GW * GH);
         for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
           const [px, w, xx] = x < wW ? [a, wW, x] : [b, wE, x - wW], o = (y * w + xx) * 4;
           g[y * GW + x] = px[o + 3] < 128 ? NODATA : classOf(px[o], px[o + 1], px[o + 2]);
         }
+        g.tail = f ? tailFor(g, f.f) : null; // null → saturated pixels stay clipped at b13
+        g.tailDay = g.tail ? f.day : null;
         ready.set(d, g);
         if (ready.size > 64) ready.delete(ready.keys().next().value);
         return g;
@@ -67,7 +117,7 @@ let isoFor = null, isoF = null;
 function isoField(g) {
   if (isoFor === g) return isoF;
   const r = 3, f = new Float32Array(GW * GH), v = new Float32Array(GW * GH);
-  for (let i = 0; i < g.length; i++) v[i] = g[i] === NODATA ? NaN : classVal(g[i]);
+  for (let i = 0; i < g.length; i++) v[i] = g[i] === NODATA ? NaN : g.tail && g[i] === TOP ? g.tail[i] : classVal(g[i]);
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
     if (Number.isNaN(v[y * GW + x])) { f[y * GW + x] = NaN; continue; }
     let s = 0, n = 0;
@@ -92,6 +142,7 @@ const plate = (parent, x, y, h, txt, cls, anchor, lo = -Infinity, hi = Infinity)
   let x0 = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x;
   x0 = Math.max(lo, Math.min(hi - w, x0));
   r.setAttribute('x', x0); r.setAttribute('width', w); t.setAttribute('x', x0 + 5);
+  g.dataset.px = x0; g.dataset.pw = w;
   return { g, x: x0, w };
 };
 const pressable = (g, label, on, fn) => {
@@ -106,6 +157,7 @@ const marker = (parent, x, y, sg, sel) => {
   svgEl('rect', { x, y, width: 13, height: 13 }, g);
   const t = svgEl('text', { x: x + 6.5, y: y + 9.6, 'text-anchor': 'middle' }, g); t.textContent = sg.n;
   pressable(g, `Signal ${sg.n}: ${sg.title}`, on, () => select('sig', sg.id));
+  return g;
 };
 const sigById = (id) => sigs.find((s) => s.id === id);
 
@@ -127,7 +179,6 @@ export async function mount(el) {
     </div>
     <div class="pc-cart" id="pc-cart" role="group" aria-label="Legend: SST anomaly in °C"></div>
     <div class="pc-credit"><span>Imagery: NASA GIBS / GHRSST MUR25 L4 SST anomaly, recoloured · Imagery courtesy NASA EOSDIS GIBS</span><span id="pc-note">Map tint stops at ±3 °C. Box values are unclipped weekly CPC indices.</span></div>`;
-  legend();
 
   $('#pc-fit', el).addEventListener('click', (e) => {
     local.fit = !local.fit;
@@ -138,9 +189,10 @@ export async function mount(el) {
     draw(get(), new Set(['size']));
   });
   wakeEvents();
-  $('#pc-scroll', el).addEventListener('scroll', pinWake, { passive: true });
+  $('#pc-scroll', el).addEventListener('scroll', () => { pinWake(); clampPlates(); }, { passive: true });
 
-  const [meta, h, r, sig] = await Promise.all([data.meta, data.hov, weekly, data.sig]);
+  const [meta, h, r, sig, sg] = await Promise.all([data.meta, data.hov, weekly, data.sig, getJSON('data/sstgrid.json').catch(() => null)]);
+  SG = sg?.days && [sg.lat0, sg.dlat, sg.nlat, sg.lon0, sg.dlon, sg.nlon].every(Number.isFinite) ? sg : null;
   const lay = meta?.map?.sst_anomaly_layer;
   if (lay?.layer && /^[A-Za-z0-9_]+$/.test(lay.layer)) LAYER = lay.layer;
   dates = [...(lay?.available_dates || [])].sort();
@@ -180,9 +232,10 @@ function drawNow(s, ch) {
 
   $('#pc-meta', P).textContent = wakeOnly
     ? `equator 5°S–5°N · lon × time · ${hov ? hov.dates.length + ' wk' : 'no data'} · newest on top · OISST v2.1 · base 1971–2000`
-    : d ? `SST anomaly · ${fmtD(d)} · 0.25°${!g ? ' · loading' : ''}` : 'SST anomaly · imagery dates unavailable';
+    : d ? ['SST anomaly', fmtD(d), '0.25°', ...(!g ? ['loading'] : [])].map((t) => t.replace(/ /g, '\u00a0')).join(' ·\u00a0') : 'SST anomaly · imagery dates unavailable'; // lines break only before a ·
 
   if (!wakeOnly) {
+    if (g || legendTail === null) legend(!!g?.tail); // keep the last legend while the next day loads
     paintMap(g);
     overlay(s, d, g);
     if (!d) plate(svgEl('g', { class: 'pc-fail' }, $('#pc-svg', P)), W / 2, H / 2 - 8, 16, 'MAP DATES UNAVAILABLE · INDEX VALUES STILL SHOWN', 'tag', 'middle', 0, W);
@@ -198,6 +251,24 @@ function drawNow(s, ch) {
   }
   lastBox = s.box;
   pinWake();
+  clampPlates();
+}
+// Phone pan: a plate that is, or whose box is, partly in the scroll viewport slides fully inside it; its marker moves with it.
+function clampPlates() {
+  const scroll = $('#pc-scroll', P), pan = scroll.scrollWidth > scroll.clientWidth;
+  const v0 = scroll.scrollLeft - parseFloat(getComputedStyle($('#pc-in', P)).paddingLeft) + 2, v1 = v0 + scroll.clientWidth - 4;
+  for (const g of P.querySelectorAll('[data-pw]')) {
+    const x = +g.dataset.px, w = +g.dataset.pw, o0 = +(g.dataset.o0 ?? x), o1 = +(g.dataset.o1 ?? x + w);
+    const seen = (a, b) => b > v0 && a < v1;
+    const dx = !pan || !(seen(o0, o1) || seen(x, x + w)) || w > v1 - v0 ? 0 : Math.max(v0 - x, Math.min(0, v1 - w - x));
+    for (const e of [g, g.follow]) e?.setAttribute('transform', dx ? `translate(${dx.toFixed(1)} 0)` : '');
+  }
+  // a contour tag under a (slid) box plate yields: the plate carries the number that matters
+  const labs = [...P.querySelectorAll('#pc-svg .lab rect')].map((r) => r.getBoundingClientRect());
+  for (const t of P.querySelectorAll('#pc-svg .isotags > g')) {
+    const r = t.getBoundingClientRect();
+    t.style.visibility = labs.some((b) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) ? 'hidden' : '';
+  }
 }
 function pinWake() {
   const scroll = $('#pc-scroll', P), x = scroll.scrollLeft, wh = $('.pc-wh', P);
@@ -211,7 +282,7 @@ function mapNote(d) {
   $('#pc-meta', P).textContent = `SST anomaly · ${fmtD(d)} · imagery unavailable`;
 }
 
-// Canvas: one pass per device pixel. Ocean = classed bin colour; land = --land; coast = 1 device px of --coast.
+// Canvas: one pass per device pixel. Ocean = classed bin colour (saturated class → tail bin of the smoothed OISST-filled field when g.tail exists); land = --land; coast = 1 device px of --coast.
 function paintMap(g) {
   const cv = $('#pc-cv', P), dpr = Math.min(2, devicePixelRatio || 1);
   cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -222,7 +293,7 @@ function paintMap(g) {
   }
   cv.width = cw; cv.height = chh; cv.dataset.drawn = '1';
   const ctx = cv.getContext('2d'), img = ctx.createImageData(cw, chh), px = img.data;
-  const rgb = rampRGB(), land = tokRGB('--land'), coast = tokRGB('--coast');
+  const rgb = rampRGB(), land = tokRGB('--land'), coast = tokRGB('--coast'), tail = g.tail && isoField(g); // tail fill = the field the contours follow, so fill and +4…+7 lines agree
   const gx = new Int32Array(cw), gy = new Int32Array(chh);
   for (let x = 0; x < cw; x++) gx[x] = Math.min(GW - 1, Math.floor((x / cw) * GW));
   for (let y = 0; y < chh; y++) gy[y] = Math.min(GH - 1, Math.floor((y / chh) * GH));
@@ -234,7 +305,7 @@ function paintMap(g) {
       const v = g[row + gx[x]];
       let c;
       if (v === NODATA) c = at(x + st, y) !== NODATA || at(x - st, y) !== NODATA || at(x, y + st) !== NODATA || at(x, y - st) !== NODATA ? coast : land;
-      else c = rgb[CLASS_BIN[v]];
+      else c = rgb[tail && v === TOP ? binIndex(Math.max(3, tail[row + gx[x]])) : CLASS_BIN[v]];
       const o = (y * cw + x) * 4; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255;
     }
   }
@@ -278,13 +349,16 @@ function overlay(s, d, g) {
     svgEl('text', { x: W + 14, y: y + 3 }, ax).textContent = tx;
   }
 
-  if (g) isolines(svg, g, P.classList.contains('fit') && PHONE.matches);
+  // peak (wake week nearest the map day): found first so contour tags keep off its reticle and leader
+  const r = wakeRow(d), fit = P.classList.contains('fit') && PHONE.matches; // fit = whole-basin overview: short, larger callouts; peak and contour tags dropped
+  let pi = -1; r?.row.forEach((v, i) => { if (v != null && (pi < 0 || v > r.row[pi])) pi = i; });
+  const peak = pi >= 0 && r.row[pi] >= 3 && !fit ? hov.lons[pi] : null;
+  const isoTags = g ? isolines(svg, g, fit, peak == null ? [] : [0, 16, 32].map((k) => [X(peak), Y(0) - k])) : null;
   svgEl('line', { x1: X(180), x2: X(180), y1: 0, y2: H, class: 'dl' }, svg);
 
   // Niño boxes: unclipped CPC weekly values for the week on or before the map day
   const wk = rows ? [...rows].reverse().find((r) => !d || r.date <= d) || rows[0] : null;
-  $('#pc-note', P).textContent = `Map tint stops at ±3 °C. Box values are unclipped weekly CPC indices${wk ? `, wk of ${fmtD(wk.date)}` : ''}.`;
-  const fit = P.classList.contains('fit') && PHONE.matches; // whole-basin overview: short, larger callouts; peak and contour tags dropped
+  $('#pc-note', P).textContent = `${g?.tail ? `Above +3 °C the tint comes from NOAA OISST v2.1 (1°, base 1971–2000${g.tailDay !== d ? `, day of ${fmtD(g.tailDay)}` : ''}), as MUR imagery stops at +3.` : 'Map tint stops at ±3 °C.'} Box values are unclipped weekly CPC indices${wk ? `, wk of ${fmtD(wk.date)}` : ''}.`;
   const order = BOXES.slice().sort((a, b) => (a.k === s.box) - (b.k === s.box));
   const calls = {};
   for (const b of order) {
@@ -296,42 +370,50 @@ function overlay(s, d, g) {
     svgEl('rect', { x: x0, y: y0, width: x1 - x0, height: y1 - y0, class: 'hit' }, bg);
     // 3 and 1+2 below (right-aligned), 4 and 3.4 above; stacked so plates never overlap when the frame is narrow
     const below = b.k === 'n3' || b.k === 'n12', ph = fit ? 17 : 16;
-    const ly = b.k === 'n12' ? Math.max(y1 + 6, Y(-5) + ph + 8) : below ? y1 + 6 : b.k === 'n4' && fit ? y0 - 2 * ph - 8 : y0 - ph - 6;
+    const ly = b.k === 'n12' ? Math.max(y1 + 6, Y(-5) + ph + 8) : below ? y1 + 6 : b.k === 'n4' && PHONE.matches ? y0 - 2 * ph - 8 : y0 - ph - 6;
     const left = !below || (fit && b.k === 'n3'), y = fit ? Math.max(2, Math.min(H - ph - 2, ly)) : ly;
     const lab = plate(bg, left ? x0 : x1, y, ph, `${fit ? b.short : b.name.toUpperCase()} ${v == null ? '–' : sgn(v)}`, 'tag lab' + (on ? ' on' : ''), left ? 'start' : 'end', 0, W);
+    lab.g.dataset.o0 = x0; lab.g.dataset.o1 = x1;
     calls[b.k] = { ...lab, y: y + (ph - 16) / 2 };
     pressable(bg, `${b.name}, ${v == null ? 'no value' : sgn(v) + ' °C'}`, on, () => select('box', b.k));
   }
 
-  // peak callout from the wake week nearest the map day (the map tint can't show it)
-  const r = wakeRow(d);
-  if (r) {
-    let pi = -1; r.row.forEach((v, i) => { if (v != null && (pi < 0 || v > r.row[pi])) pi = i; });
-    if (pi >= 0 && r.row[pi] >= 3 && !fit) {
-      const pl = hov.lons[pi], pg = svgEl('g', { class: 'peak' }, svg), cx = X(pl), cy = Y(0);
-      const py = Math.max(2, Y(5) - 44);
-      for (const cls of ['h', 'c']) {
-        svgEl('circle', { cx, cy, r: 5, class: cls }, pg);
-        [[-10, 0, -6, 0], [6, 0, 10, 0], [0, -10, 0, -6], [0, 6, 0, 10], [0, -10, 0, py + 15 - cy]].forEach(([a, b, c, e]) => svgEl('line', { x1: cx + a, y1: cy + b, x2: cx + c, y2: cy + e, class: cls }, pg));
-      }
-      plate(pg, cx, py, 15, `PEAK ${sgn(r.row[pi])} °C NEAR ${lonLabel(pl)} · TINT STOPS AT +3`, 'tag', 'middle', 2, W - 2);
+  // peak callout
+  if (peak != null) {
+    const pg = svgEl('g', { class: 'peak' }, svg), cx = X(peak), cy = Y(0);
+    const py = Math.max(2, Y(5) - 44);
+    for (const cls of ['h', 'c']) {
+      svgEl('circle', { cx, cy, r: 5, class: cls }, pg);
+      [[-10, 0, -6, 0], [6, 0, 10, 0], [0, -10, 0, -6], [0, 6, 0, 10], [0, -10, 0, py + 15 - cy]].forEach(([a, b, c, e]) => svgEl('line', { x1: cx + a, y1: cy + b, x2: cx + c, y2: cy + e, class: cls }, pg));
     }
+    plate(pg, cx, py, 15, `PEAK ${sgn(r.row[pi])} °C NEAR ${lonLabel(peak)} · 5°S–5°N WK MEAN${g?.tail ? '' : ' · TINT STOPS AT +3'}`, 'tag', 'middle', 2, W - 2);
   }
+
+  if (isoTags) svg.appendChild(isoTags); // contour tags read over box edges
 
   // numbered Signal markers where each signal happens
   const mk = svgEl('g', {}, svg);
   for (const [id, k] of [['record_nino34', 'n34'], ['record_nino12', 'n12']]) {
     const c = calls[k], sg = sigById(id);
-    if (c && sg) marker(mk, Math.min(W - 13, c.x + c.w + 2) - (c.x + c.w + 15 > W ? c.w + 17 : 0), c.y + 1.5, sg, s.sig);
+    if (!c || !sg) continue;
+    const mx = Math.min(W - 13, c.x + c.w + 2) - (c.x + c.w + 15 > W ? c.w + 17 : 0), x0 = Math.min(c.x, mx);
+    c.g.follow = marker(mk, mx, c.y + 1.5, sg, s.sig);
+    c.g.dataset.px = x0; c.g.dataset.pw = Math.max(c.x + c.w, mx + 13) - x0; // clamp plate + marker as one
   }
 }
 
 // Marching squares on the blurred field; 2.5px page halo under a 1px ink core; one value tag per level.
-function isolines(svg, g, noTags) {
+function isolines(svg, g, noTags, keepOff = []) {
   const F = isoField(g);
-  const LV = [[-1, 'neg', '−1', [205, -19]], [1, '', '+1', [176, 9]], [2, '', '+2', [200, 7.5]], [2.95, 'top', '+3 CEILING', [222, -7.5]]];
+  const LV = [[-1, 'neg', '−1', [205, -19]], [1, '', '+1', [176, 9]], [2, '', '+2', [200, 7.5]],
+    ...(g.tail ? [[2.95, 'top', '+3', [222, -7.5]], [4, 'top', '+4', [232, -4]], [5, 'top', '+5', [222, 0]], [6, 'top', '+6', [272, -3]], [7, 'top', '+7', [278, -6]]] : [[2.95, 'top', '+3 CEILING', [222, -7.5]]])];
   const lon = (x) => LON[0] + (x + 0.5) / RES, lat = (y) => LAT[0] - (y + 0.5) / RES;
-  const halos = svgEl('g', { class: 'iso' }, svg), cores = svgEl('g', { class: 'iso' }, svg), tags = svgEl('g', {}, svg);
+  // a tag (13 px tall, centred on its point) never sits on a box edge
+  const edgeY = BOXES.flatMap((b) => [b.lat[0], b.lat[1]].map((la) => [X(b.lon[0]) - 12, X(b.lon[1]) + 12, Y(la)]));
+  const edgeX = BOXES.flatMap((b) => [b.lon[0], b.lon[1]].map((lo) => [Y(b.lat[0]) - 11, Y(b.lat[1]) + 11, X(lo)]));
+  const onEdge = ([px, py]) => edgeY.some(([a, b, ey]) => px > a && px < b && Math.abs(py - ey) < 11) || edgeX.some(([a, b, ex]) => py > a && py < b && Math.abs(px - ex) < 17);
+  const placed = [...keepOff], clash = ([px, py]) => placed.some(([qx, qy]) => Math.abs(px - qx) < 30 && Math.abs(py - qy) < 16); // tags never stack
+  const halos = svgEl('g', { class: 'iso' }, svg), cores = svgEl('g', { class: 'iso' }, svg), tags = svgEl('g', { class: 'isotags' }, svg);
   for (const [lv, cls, txt, [tx, ty]] of LV) {
     let dd = '', best = null, bd = Infinity;
     for (let y = 0; y < GH - 1; y++) for (let x = 0; x < GW - 1; x++) {
@@ -349,13 +431,14 @@ function isolines(svg, g, noTags) {
         dd += `M${p[0].toFixed(1)},${p[1].toFixed(1)}L${q[0].toFixed(1)},${q[1].toFixed(1)}`;
         // ponytail: tag goes on the contour point nearest a fixed basin anchor per level; true longest-run placement if tags collide on other dates
         const dist = (lon(Q[i][0]) - tx) ** 2 + (lat(Q[i][1]) - ty) ** 2;
-        if (dist < bd) { bd = dist; best = p; }
+        if (dist < bd && !onEdge(p) && !clash(p)) { bd = dist; best = p; }
       }
     }
     if (!dd) continue;
     svgEl('path', { d: dd, class: 'h' }, halos); svgEl('path', { d: dd, class: 'c ' + cls }, cores);
-    if (best && !noTags) plate(tags, best[0], best[1] - 6.5, 13, txt, 'tag', 'middle', 0, W);
+    if (best && !noTags) { placed.push(best); plate(tags, best[0], best[1] - 6.5, 13, txt, 'tag', 'middle', 0, W); }
   }
+  return tags;
 }
 
 // ---------------------------------------------------------------- the wake
@@ -501,10 +584,21 @@ function wakeEvents() {
 }
 
 // ---------------------------------------------------------------- legend cartouche
-// 14 map cells to the +3 ceiling, a gap, then the tail (b13–b15) used only by indices, the wake and Signals. Colours via CSS vars, so a theme flip needs no redraw.
-function legend() {
+// No OISST day: 14 map cells to the +3 ceiling, a gap, then the tail (b13–b15) used only by indices, the wake and Signals.
+// With OISST: b0–b12 from MUR, a gap marking the source change, then b13–b15 drawn on the map. Colours via CSS vars, so a theme flip needs no redraw.
+let legendTail = null;
+function legend(tail) {
+  if (legendTail === tail) return;
+  legendTail = tail;
   const cell = (i) => `<i style="background:var(--b${i})"></i>`;
   const lab = [[-3, 1], [-2, 3], [-1, 5], [0, 7], [1, 9], [2, 11]].map(([v, k]) => `<span style="left:calc(var(--cw) * ${k})">${v > 0 ? '+' + v : v < 0 ? '−' + -v : '0'}</span>`).join('');
+  if (tail) {
+    const at = (k, px) => `left:calc(var(--cw) * ${k} + ${px}px)`;
+    $('#pc-cart', P).innerHTML = `<div class="hd"><span class="lbl">SST anomaly °C</span><span class="lbl">≥+3 · NOAA OISST 1°</span></div>
+      <div class="row">${Array.from({ length: 13 }, (_, i) => cell(i)).join('')}<span class="gap"></span>${[13, 14, 15].map((i) => cell(i).replace('<i', '<i class="t"')).join('')}</div>
+      <div class="tk">${lab}<span style="${at(13, 5)}">+3</span><span style="${at(14, 16)}">+4</span><span style="${at(15, 22)}">≥+5</span></div>`;
+    return;
+  }
   $('#pc-cart', P).innerHTML = `<div class="hd"><span class="lbl">SST anomaly °C</span><span class="lbl">Tail · indices &amp; wake</span></div>
     <div class="row">${Array.from({ length: 14 }, (_, i) => cell(i)).join('')}<b class="ceil-t" aria-hidden="true"></b><span class="gap"></span>${[13, 14, 15].map(cell).join('')}</div>
     <div class="tk">${lab}<span class="ceil" style="left:calc(var(--cw) * 13)">+3</span><span class="sub" style="left:calc(var(--cw) * 13)">MAP CEILING</span><span style="left:calc(var(--cw) * 14 + 10px + var(--cw))">+4</span><span style="left:calc(var(--cw) * 14 + 10px + var(--cw) * 2)">+5</span></div>`;
