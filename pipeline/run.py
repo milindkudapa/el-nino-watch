@@ -37,13 +37,13 @@ def now_iso():
 
 
 def fetch(name, url, timeout=60, entry=None, http=requests):
-    """GET with one retry. Records the outcome in SOURCES (or in a shared `entry` for multi-request
-    sources). Raises on final failure."""
+    """GET with retries (NOAA ERDDAP sometimes answers 403 for a few minutes from shared cloud IPs).
+    Records the outcome in SOURCES (or in a shared `entry` for multi-request sources). Raises on final failure."""
     if entry is None:
         entry = {"name": name, "url": url, "fetched": now_iso()}
         SOURCES.append(entry)
     entry["ok"] = False
-    for attempt in (1, 2):
+    for wait in (5, 30, 90, None):
         try:
             r = http.get(url, headers=UA, timeout=timeout)
             r.raise_for_status()
@@ -51,8 +51,8 @@ def fetch(name, url, timeout=60, entry=None, http=requests):
             return r.text
         except Exception as e:
             entry["error"] = str(e)[:200]
-            if attempt == 1:
-                time.sleep(5)
+            if wait:
+                time.sleep(wait)
     raise RuntimeError(f"{name}: {entry['error']}")
 
 
