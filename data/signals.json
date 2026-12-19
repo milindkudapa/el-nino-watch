@@ -77,6 +77,15 @@
    "region": "Equatorial Pacific"
   },
   {
+   "id": "propagation",
+   "severity": "watch",
+   "title": "Equatorial warmth shifting east",
+   "detail": "Centre of the +1°C anomaly moved from 129°W to 123°W between 2026-11-20 and 2026-12-18; peak +5.7°C near 105°W.",
+   "metric": "centroid_shift_deg",
+   "value": 6.1,
+   "region": "Equatorial Pacific"
+  },
+  {
    "id": "analog",
    "severity": "info",
    "title": "Closest past event at this stage: 2015-16",
