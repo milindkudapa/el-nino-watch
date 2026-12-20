@@ -1,5 +1,5 @@
 {
- "date": "2026-12-19",
+ "date": "2026-12-20",
  "data_date": "2026-12-09",
  "headline": "Very strong El Niño: Niño 3.4 at +3.6°C",
  "summary": "ONI +2.73 (SON 2026), with the latest weekly Niño 3.4 anomaly at +3.6°C (+0.4°C over about 30 days). The far-eastern Niño 1+2 region sits at +6.4°C and Niño 4 at +1.4°C. SOI is -1.1.",
@@ -80,9 +80,9 @@
    "id": "propagation",
    "severity": "watch",
    "title": "Equatorial warmth shifting east",
-   "detail": "Centre of the +1°C anomaly moved from 129°W to 123°W between 2026-11-20 and 2026-12-18; peak +5.7°C near 105°W.",
+   "detail": "Centre of the +1°C anomaly moved from 128°W to 123°W between 2026-11-21 and 2026-12-19; peak +5.8°C near 113°W.",
    "metric": "centroid_shift_deg",
-   "value": 6.1,
+   "value": 5.4,
    "region": "Equatorial Pacific"
   },
   {
