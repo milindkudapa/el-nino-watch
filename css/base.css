@@ -359,3 +359,6 @@ table.ch { width: 100%; border-collapse: collapse; }
   .ph { padding: 0 var(--gutter); }
   .foot { border-top: 1px solid var(--rule); }
 }
+
+/* bench hidden until it does something (compare pinned items); delete this rule to bring it back */
+.pin, #pinsel, .bench { display: none !important; }
