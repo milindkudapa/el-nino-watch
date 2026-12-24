@@ -1,0 +1,89 @@
+{
+ "date": "2026-12-24",
+ "data_date": "2026-12-16",
+ "headline": "Very strong El Niño: Niño 3.4 at +3.6°C",
+ "summary": "ONI +2.73 (SON 2026), with the latest weekly Niño 3.4 anomaly at +3.6°C (+0.3°C over about 30 days). The far-eastern Niño 1+2 region sits at +6.0°C and Niño 4 at +1.4°C. SOI is -1.1.",
+ "signals": [
+  {
+   "id": "phase",
+   "severity": "major",
+   "title": "Very strong El Niño conditions",
+   "detail": "ONI +2.73 (SON 2026); latest weekly Niño 3.4 anomaly +3.6°C (week of 2026-12-16).",
+   "metric": "ONI",
+   "value": 2.73,
+   "region": "Niño 3.4"
+  },
+  {
+   "id": "oni_record",
+   "severity": "major",
+   "title": "Highest ONI since records began in 1950",
+   "detail": "SON 2026 ONI of +2.73 tops the previous high of +2.59 (NDJ 2015).",
+   "metric": "ONI",
+   "value": 2.73,
+   "region": "Niño 3.4"
+  },
+  {
+   "id": "record_nino34",
+   "severity": "major",
+   "title": "Warmest Niño 3.4 on record for this time of year",
+   "detail": "+3.6°C beats the previous high for this week of +2.5°C (2015), across 46 years.",
+   "metric": "nino34_rank",
+   "value": 1,
+   "region": "Niño 3.4"
+  },
+  {
+   "id": "record_nino12",
+   "severity": "major",
+   "title": "Warmest Niño 1+2 on record for this time of year",
+   "detail": "+6.0°C beats the previous high for this week of +3.7°C (1997), across 46 years.",
+   "metric": "nino12_rank",
+   "value": 1,
+   "region": "Niño 1+2"
+  },
+  {
+   "id": "trend30",
+   "severity": "notable",
+   "title": "Niño 3.4 warming over the past month",
+   "detail": "Change of +0.3°C in about 30 days; +0.6°C over 90 days.",
+   "metric": "nino34_d30",
+   "value": 0.3,
+   "region": "Niño 3.4"
+  },
+  {
+   "id": "crossing",
+   "severity": "notable",
+   "title": "Niño 3.4 crossed +3.5°C",
+   "detail": "Weekly Niño 3.4 rose through +3.5°C in the week of 2026-12-02 and now stands at +3.6°C.",
+   "metric": "nino34_threshold",
+   "value": 3.5,
+   "region": "Niño 3.4"
+  },
+  {
+   "id": "coupling",
+   "severity": "notable",
+   "title": "Atmosphere coupled to the warm ocean",
+   "detail": "SOI -1.1 for 2026-11 (3-month mean -1.4); negative SOI means weaker trade winds.",
+   "metric": "SOI",
+   "value": -1.1,
+   "region": "Tropical Pacific"
+  },
+  {
+   "id": "gradient",
+   "severity": "watch",
+   "title": "Warmth focused in the eastern Pacific",
+   "detail": "Niño 1+2 minus Niño 4 is +4.6°C (was +3.7°C about 90 days ago). Coastal South America is most exposed.",
+   "metric": "nino12_minus_nino4",
+   "value": 4.6,
+   "region": "Equatorial Pacific"
+  },
+  {
+   "id": "analog",
+   "severity": "info",
+   "title": "Closest past event at this stage: 2015-16",
+   "detail": "At the same point 2015-16 had Niño 3.4 at +2.5°C and had already peaked at +3.0°C (2015-11-18). Now warmer than 4 of 4 past major events at this stage.",
+   "metric": "nino34_vs_analog",
+   "value": 1.1,
+   "region": "Niño 3.4"
+  }
+ ]
+}
