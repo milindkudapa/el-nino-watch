@@ -1,49 +1,49 @@
 {
- "updated": "2026-12-25T19:33:26Z",
- "checked": "2026-12-25T19:45:37Z",
+ "updated": "2026-12-26T18:38:00Z",
+ "checked": "2026-12-26T18:42:20Z",
  "sources": [
   {
    "name": "CPC weekly OISST Niño indices",
    "url": "https://www.cpc.ncep.noaa.gov/data/indices/wksst9120.for",
-   "fetched": "2026-12-25T19:33:24Z",
+   "fetched": "2026-12-26T18:37:59Z",
    "ok": true
   },
   {
    "name": "CPC ONI",
    "url": "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt",
-   "fetched": "2026-12-25T19:33:25Z",
+   "fetched": "2026-12-26T18:38:00Z",
    "ok": true
   },
   {
    "name": "CPC SOI (standardized)",
    "url": "https://www.cpc.ncep.noaa.gov/data/indices/soi",
-   "fetched": "2026-12-25T19:33:25Z",
+   "fetched": "2026-12-26T18:38:00Z",
    "ok": true
   },
   {
    "name": "ERDDAP OISST v2.1 NRT time axis",
-   "url": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2025-12-25T12:00:00Z):1:(last)%5D",
-   "fetched": "2026-12-25T19:33:26Z",
+   "url": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2025-12-26T12:00:00Z):1:(last)%5D",
+   "fetched": "2026-12-26T18:38:01Z",
    "ok": false,
-   "error": "HTTPSConnectionPool(host='coastwatch.pfeg.noaa.gov', port=443): Max retries exceeded with url: /erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2025-12-25T12:00:00Z):1:(last)%5D (Caused by NewConnectionE"
+   "error": "403 Client Error:  for url: https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2025-12-26T12:00:00Z):1:(last)%5D"
   },
   {
    "name": "ERDDAP OISST v2.1 NRT time axis (map window)",
-   "url": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2026-10-25T12:00:00Z):1:(last)%5D",
-   "fetched": "2026-12-25T19:39:31Z",
+   "url": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2026-10-26T12:00:00Z):1:(last)%5D",
+   "fetched": "2026-12-26T18:40:10Z",
    "ok": false,
-   "error": "HTTPSConnectionPool(host='coastwatch.pfeg.noaa.gov', port=443): Max retries exceeded with url: /erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2026-10-25T12:00:00Z):1:(last)%5D (Caused by NewConnectionE"
+   "error": "403 Client Error:  for url: https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21NrtAgg.csv?time%5B(2026-10-26T12:00:00Z):1:(last)%5D"
   },
   {
    "name": "Curated El Niño impacts (static)",
    "url": "data/impacts.json",
-   "fetched": "2026-12-25T19:45:36Z",
+   "fetched": "2026-12-26T18:42:19Z",
    "ok": true
   },
   {
    "name": "NASA GIBS MUR25 SST anomaly (date domain)",
-   "url": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/GHRSST_L4_MUR25_Sea_Surface_Temperature_Anomalies/default/GoogleMapsCompatible_Level6/all/2026-10-26--2026-12-25.xml",
-   "fetched": "2026-12-25T19:45:36Z",
+   "url": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/GHRSST_L4_MUR25_Sea_Surface_Temperature_Anomalies/default/GoogleMapsCompatible_Level6/all/2026-10-27--2026-12-26.xml",
+   "fetched": "2026-12-26T18:42:19Z",
    "ok": true
   }
  ],
@@ -55,7 +55,7 @@
    "max_native_zoom": 6,
    "tile_size": 256,
    "date_format": "YYYY-MM-DD",
-   "latest_date": "2026-12-24",
+   "latest_date": "2026-12-25",
    "min_date": "2002-09-01",
    "legend_url": "https://gibs.earthdata.nasa.gov/legends/GHRSST_Sea_Surface_Temperature_Anomalies_H.svg",
    "range_degC": [
@@ -65,7 +65,6 @@
    "dataset": "GHRSST MUR25 L4 SST anomaly (NASA GIBS)",
    "note": "Dates have gaps; if a tile 404s step back one day. Never request today's date.",
    "available_dates": [
-    "2026-10-26",
     "2026-10-27",
     "2026-10-28",
     "2026-10-29",
@@ -124,7 +123,8 @@
     "2026-12-21",
     "2026-12-22",
     "2026-12-23",
-    "2026-12-24"
+    "2026-12-24",
+    "2026-12-25"
    ]
   }
  }
